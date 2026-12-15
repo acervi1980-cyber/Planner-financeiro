@@ -1,0 +1,16 @@
+#viewIR p{font-size:.9rem;line-height:1.55;color:var(--muted);margin:12px 0}
+#viewIR summary,.extrasWM summary{cursor:pointer;font-weight:650;padding:16px 0}
+#viewIR details{border-top:1px solid var(--line)}
+#viewIR .rolarIR{overflow:auto;max-height:55vh;padding-bottom:12px}
+#viewIR table{min-width:0;width:100%}
+#viewIR td,#viewIR th{white-space:nowrap;text-align:left;padding:12px}
+#viewIR td:last-child{white-space:normal;min-width:130px}
+.extrasWM{margin:14px 0}
+@media print{
+ body:has(#viewIR:not([hidden])) :is(.sidebar,.top,#viewIR .data-actions){display:none!important}
+ body:has(#viewIR:not([hidden])) :is(.main,.app,.layout,#viewIR){margin:0!important;padding:0!important;width:100%!important;display:block!important;color:#111!important;background:white!important}
+ #viewIR .rolarIR{overflow:visible;max-height:none}
+ #viewIR td,#viewIR th{font-size:9pt;white-space:normal;min-width:0!important;padding:3px;color:#111}
+ #viewIR tr{break-inside:avoid}
+ #viewIR .rolarIR button.details-button{display:inline!important;color:#111;background:none}
+}

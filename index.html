@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.19</title>
-  <link rel="stylesheet" href="style.css?v=1.9.19">
+  <title>Planner Financeiro · v1.9.20</title>
+  <link rel="stylesheet" href="style.css?v=1.9.20">
+<link rel="stylesheet" href="ir.css?v=1.9.20">
 </head>
 <body>
   <div class="layout">
@@ -26,13 +27,12 @@
         <a href="#renda-passiva" data-view="renda-passiva">Renda Passiva</a>
         <a href="#dividendos" data-view="dividendos">Dividendos</a>
         <a href="#movimentacoes" data-view="movimentacoes">Movimentações</a>
-        <a href="#" aria-disabled="true">Metas</a>
-        <a href="#" aria-disabled="true">Análises</a>
+        <a href="#imposto-de-renda" data-view="imposto-de-renda">Imposto de Renda</a>
       </nav>
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.19 · Patrimônio e proventos</span>
+        <span>Versão 1.9.20 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -95,7 +95,7 @@
         </article>
       </section>
 
-      <section class="dashboard-grid">
+      <details class="extrasWM"><summary>Ver alocação por moeda e indicadores</summary><section class="dashboard-grid">
         <article class="panel allocation-panel">
           <div class="panel-header">
             <div>
@@ -153,6 +153,7 @@
         </article>
       </section>
 
+      </details>
       <section class="panel portfolio-panel" id="carteira">
         <div class="panel-header portfolio-header">
           <div>
@@ -567,6 +568,19 @@
           </div>
         </section>
       </section>
+<section class="app-view panel" id="viewIR" hidden>
+  <div class="panel-header">
+    <div><label>Ano-calendário <select id="anoIR"></select></label><p id="periodoIR"></p></div>
+    <div class="data-actions">
+      <button class="secondary compact-button" id="baixarIR">Baixar CSV</button>
+      <button class="secondary compact-button" id="imprimirIR">Imprimir / PDF</button>
+    </div>
+  </div>
+  <h3 id="resumoIR"></h3><p id="avisoIR"></p>
+  <p>Relatório auxiliar em moeda original. Inclui apenas o histórico salvo, que pode não conter ativos já excluídos. Confira com os informes das corretoras. Não calcula impostos, retenções ou conversão fiscal.</p>
+  <div id="gruposIR"></div>
+  <p>Os custos são reconstruídos pelas operações. Itens em revisão ficam sem valor calculado. Proventos incluem apenas créditos lançados, sem pagamentos previstos ou estimados.</p>
+</section>
     </main>
   </div>
 
@@ -810,7 +824,10 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.19"></script>
-  <script src="app.js?v=1.9.19"></script>
+  <script src="patrimonio.js?v=1.9.20"></script>
+  <script src="fiscal.js?v=1.9.20"></script>
+  <script src="painel-ir.js?v=1.9.20"></script>
+  <script src="app.js?v=1.9.20"></script>
 </body>
 </html>
+

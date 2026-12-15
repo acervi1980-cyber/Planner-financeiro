@@ -963,6 +963,7 @@ function atualizar() {
   salvarLocalmente();
   atualizarRendaPassiva();
   atualizarMovimentacoes();
+  if (!document.getElementById("viewIR").hidden) painelIR(ativos,diaBrasil(),chaveProvento,abrirDrawerAtivo);
 }
 
 function formatarResumo(valorBRL, valorUSD, possuiBRL, possuiUSD) {
@@ -2067,7 +2068,11 @@ function abrirView(nomeView) {
   const painel = document.getElementById("viewDividendos");
   painel.hidden = !dividendosAtiva;
   painel.classList.toggle("active",dividendosAtiva);
-  const dashboardAtivo = !rendaAtiva && !movimentacoesAtiva && !dividendosAtiva;
+  const fiscal = nomeView === "imposto-de-renda";
+  const aba = document.getElementById("viewIR");
+  aba.hidden = !fiscal;
+  aba.classList.toggle("active",fiscal);
+  const dashboardAtivo = !fiscal && !rendaAtiva && !movimentacoesAtiva && !dividendosAtiva;
 
   viewDashboard.hidden = !dashboardAtivo;
   viewDashboard.classList.toggle("active", dashboardAtivo);
@@ -2076,7 +2081,11 @@ function abrirView(nomeView) {
   viewMovimentacoes.hidden = !movimentacoesAtiva;
   viewMovimentacoes.classList.toggle("active", movimentacoesAtiva);
 
-  if (dividendosAtiva) {
+  if (fiscal) {
+    tituloPagina.textContent = "Imposto de Renda";
+    subtituloPagina.textContent = "Conferência anual da carteira";
+    painelIR(ativos,diaBrasil(),chaveProvento,abrirDrawerAtivo);
+  } else if (dividendosAtiva) {
     tituloPagina.textContent = "Dividendos";
     subtituloPagina.textContent = "Créditos, calendário e eventos";
     renderizarDividendosReais();
@@ -2530,6 +2539,7 @@ menuScrollLinks.forEach((link) => {
   link.addEventListener("click", (evento) => {
     evento.preventDefault();
     abrirView("dashboard");
+    history.replaceState(null,"","#dashboard");
     document.getElementById(link.dataset.scroll)?.scrollIntoView({
       behavior: "smooth",
       block: "start"
@@ -3038,7 +3048,7 @@ inicializarTema();
 carregarStatusCotacoes();
 atualizar();
 abrirView(
-  location.hash === "#dividendos" ? "dividendos" : location.hash === "#renda-passiva"
+  location.hash === "#imposto-de-renda" ? "imposto-de-renda" : location.hash === "#dividendos" ? "dividendos" : location.hash === "#renda-passiva"
     ? "renda-passiva"
     : location.hash === "#movimentacoes"
       ? "movimentacoes"
@@ -3059,3 +3069,4 @@ function sincronizarDia(){
 }
 window.setTimeout(sincronizarDia,3000);
 window.setInterval(sincronizarDia,900000);
+
