@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.20</title>
-  <link rel="stylesheet" href="style.css?v=1.9.20">
-<link rel="stylesheet" href="ir.css?v=1.9.20">
+  <title>Planner Financeiro · v1.9.20-rc1</title>
+  <link rel="stylesheet" href="style.css?v=1.9.20-rc1">
+<link rel="stylesheet" href="ir.css?v=1.9.20-rc1">
 </head>
 <body>
   <div class="layout">
@@ -32,7 +32,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.20 · Patrimônio e proventos</span>
+        <span>Versão 1.9.20-rc1 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -167,6 +167,7 @@
             <button type="button" class="secondary compact-button" id="btnExportar">Exportar backup</button>
             <button type="button" class="secondary compact-button" id="btnImportar">Importar backup</button>
             <button type="button" class="secondary compact-button" id="backupAnterior" hidden>Baixar cópia pré-1.9.18</button>
+            <button type="button" class="secondary compact-button" id="preImportacao" hidden>Baixar carteira anterior à importação</button>
             <input type="file" id="arquivoImportacao" accept=".json,application/json" hidden>
           </div>
         </div>
@@ -433,6 +434,7 @@
               <select id="tipoAgenda" aria-label="Tipo de provento"></select>
             </div>
             <div id="legendaAgenda"></div><div id="serieAgenda"></div>
+            <h4>Créditos registrados por trimestre</h4><div id="trimestres"></div>
             <small id="notaAgenda"></small>
             <h3>Próximos pagamentos</h3><div id="agenda"></div>
           </section>
@@ -630,7 +632,7 @@
 
         <div class="field-group">
           <label id="labelPrecoMedio" for="pm">Preço da compra</label>
-          <input id="pm" type="number" min="0" step="0.01" placeholder="0,00" required>
+          <input id="pm" type="number" min="0" step="any" placeholder="0,00" required>
           <small class="field-hint" id="hintPrecoMedio">Em nova compra, o preço médio é recalculado automaticamente.</small>
         </div>
 
@@ -824,10 +826,10 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.20"></script>
-  <script src="fiscal.js?v=1.9.20"></script>
-  <script src="painel-ir.js?v=1.9.20"></script>
-  <script src="app.js?v=1.9.20"></script>
+  <script src="patrimonio.js?v=1.9.20-rc1"></script>
+  <script src="fiscal.js?v=1.9.20-rc1"></script>
+  <script src="painel-ir.js?v=1.9.20-rc1"></script>
+  <script src="app.js?v=1.9.20-rc1"></script>
 </body>
 </html>
 

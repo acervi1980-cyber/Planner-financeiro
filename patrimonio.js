@@ -56,6 +56,10 @@ const Patrimonio=(()=>{
     }
     return serie;
   }
-  return {lse,grupo,consolidar,saldo,ajuste,meses};
+  function trimestres(serie){
+    return Array.from({length:4},(_,i)=>serie.slice(3*i,3*i+3)
+      .reduce((s,m)=>s+Math.round(m.confirmado*100),0)/100);
+  }
+  return {lse,grupo,consolidar,saldo,ajuste,meses,trimestres};
 })();
 if(typeof module!=="undefined") module.exports=Patrimonio;

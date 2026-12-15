@@ -1,0 +1,53 @@
+import {readFileSync} from "node:fs";
+import {strict as assert} from "node:assert";
+import test from "node:test";
+import Fiscal from "../fiscal.js";
+import P from "../patrimonio.js";
+const src=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+const fun=names=>names.split(" ").map(n=>{
+  const pos=src.indexOf("function "+n+"(");
+  assert(pos>=0,n);
+  return src.slice(pos,src.indexOf("\n}",pos)+2);
+}).join("\n");
+const preparar=Function("Fiscal","window",fun("prepararCarteira normalizarAtivo normalizarMovimentacao criarId validarData numeroSeguro inferirMoeda migrarHistoricoInicial consolidarAtivosDuplicados unirProventos chaveProvento diaBrasil")+";return prepararCarteira")(Fiscal,{});
+const a={t:"TEST3",c:"Ação",q:10,id:"1"};
+const compra={tipo:"compra",q:10,preco:10,data:"2023-01-01"};
+const venda={tipo:"venda",q:5,preco:90,data:"2023-01-02"};
+test("PM ponderado após venda parcial, sem fabricar cotação",()=>{
+ const [x]=preparar([{...a,movimentacoes:[venda,compra,{...compra,q:5,preco:20,data:"2023-01-03"}]}]);
+ assert.equal(x.p,15);assert.equal(x.cot,0);
+ assert.deepEqual(preparar([x]),[x]);
+});
+test("custo em formato brasileiro e câmbio USD",()=>{
+ const [x]=preparar([{...a,c:"Stock",custoAquisicao:"1.234,50",cot:"150,01"}]);
+ assert.equal(x.p,123.45);assert.ok(Math.abs(P.consolidar([x],5).total-7500.5)<1e-8);
+});
+test("histórico incompleto ou venda descoberta mantém PM pendente",()=>{
+ for(const movimentacoes of [[venda],[{...compra,q:9}],[{...compra,data:""}],[{...compra,preco:0}]])
+  assert.equal(preparar([{...a,movimentacoes}])[0].p,0);
+});
+test("mesmo ID idêntico conta uma vez, lotes distintos preservam lacuna",()=>{
+ const [x]=preparar([a,a,{...a,id:"2",p:30}]);
+ assert.equal(x.q,20);assert.equal(x.p,0);assert.equal(x.movimentacoes.length,1);
+ assert.equal(preparar([x])[0].p,0);
+});
+test("rejeita ambiguidades antes da substituição",()=>{
+ for(const registro of [{...a,p:5},{...a,id:"2",m:"EUR"},{...a,id:"2",q:"x"},{...a,id:"2",movimentacoes:[{tipo:"outro"}]}])
+  assert.throws(()=>preparar([a,registro]));
+ assert.throws(()=>preparar([]));
+});
+test("encerrada preserva operações sem integrar patrimônio",()=>{
+ const [x]=preparar([{...a,q:0,movimentacoes:[compra,{...venda,q:10}]}]);
+ assert.equal(x.movimentacoes.length,2);assert.deepEqual(P.consolidar([x],null).sem,[]);
+});
+test("trimestres excluem previsões e outros anos",()=>{
+ const serie=P.meses([{data:"2025-03-30",mov:{preco:1.01}},{data:"2025-04-01",mov:{preco:2.02}},
+ {data:"2025-12-02",estado:"Previsto",estimado:9},{data:"2024-01-01",mov:{preco:8}}],"2025");
+ assert.deepEqual(P.trimestres(serie),[1.01,2.02,0,0]);
+});
+test("B3 descarta respostas de outro símbolo e posições encerradas",async()=>{
+ const ativos=[a,{...a,t:"EX3",q:0}].map(x=>({...x,m:"BRL"}));
+ const api=Function("ativos","buscarLoteBrapi",fun("ativosElegiveisBrapi candidatosTickerBrapi extrairPrecoBrapi numeroSeguro")+"\nasync "+fun("buscarCotacaoBrapiAtivo")+";return {ativosElegiveisBrapi,buscarCotacaoBrapiAtivo}")(ativos,async()=>[{symbol:"EX3",price:10}]);
+ assert.equal(api.ativosElegiveisBrapi().length,1);
+ assert.equal(await api.buscarCotacaoBrapiAtivo(a),null);
+});

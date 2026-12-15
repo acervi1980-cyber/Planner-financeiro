@@ -2270,3 +2270,7 @@ html[data-theme="dark"] .asset-logo.has-image {
 #erroEvento{color:var(--loss)}
 #viewDividendos .boxAgenda [hidden]{display:none}
 @media(max-width:640px){.consolidado{padding:18px}.paises>div{padding-left:8px}.paises strong{font-size:16px}.boxAgenda{padding:10px}}
+
+#trimestres{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:12px 0}
+#trimestres span{padding:12px;background:var(--green-soft);border-radius:10px;font-size:13px}
+#trimestres strong{display:block;margin-top:6px;font-size:16px;overflow-wrap:anywhere}

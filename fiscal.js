@@ -94,6 +94,6 @@ const Fiscal = (() => {
       return '"'+s.replaceAll('"','""')+'"';
     }).join(";")).join("\r\n");
   }
-  return {revisar,anual,csv};
+  return {revisar,anual,csv,posicao};
 })();
 if(typeof module!=="undefined") module.exports=Fiscal;

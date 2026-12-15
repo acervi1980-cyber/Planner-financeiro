@@ -226,7 +226,7 @@ function normalizarMovimentacao(movimentacao) {
 function normalizarAtivo(ativo) {
   const preco = numeroSeguro(ativo.p ?? ativo.precoMedio);
   const tipo = String(ativo.c ?? ativo.categoria ?? "FII");
-  const cotacaoAtual = numeroSeguro(ativo.cot ?? ativo.cotacao, preco);
+  const cotacaoAtual = numeroSeguro(ativo.cot ?? ativo.cotacao, 0);
   const movimentacoes = Array.isArray(ativo.movimentacoes)
     ? ativo.movimentacoes.map(normalizarMovimentacao).filter(Boolean)
     : [];
@@ -263,6 +263,70 @@ function normalizarAtivo(ativo) {
   };
 }
 
+// Só aceitar campos com semântica conhecida. Quantidade declarada é a referência.
+function prepararCarteira(lista) {
+  if (!Array.isArray(lista) || !lista.length) throw Error("Carteira vazia ou formato desconhecido.");
+  const ids = new Map(), movimentos = new Set(), lotes = [];
+  const hoje = diaBrasil();
+  function opcional(valor) {
+    return valor == null || (typeof valor==="string" && !valor.trim()) ? 0 : decimal(valor);
+  }
+  function decimal(valor) {
+    if (typeof valor === "string") {
+      valor = valor.trim();
+      if (/^\d{1,3}(\.\d{3})+,\d+$/.test(valor)) valor = valor.replaceAll(".", "");
+      if (!/^\d+([.,]\d+)?$/.test(valor)) throw Error("Número inválido no backup.");
+      valor = Number(valor.replace(",", "."));
+    }
+    if (!Number.isFinite(valor) || valor < 0) throw Error("Quantidade ou valor inválido.");
+    return valor;
+  }
+  for (const raw of lista) {
+    if (!raw || typeof (raw.t ?? raw.ticker) !== "string" || !(raw.t ?? raw.ticker).trim()
+        || !(raw.c ?? raw.categoria)) throw Error("Confira ticker e categoria.");
+    if (typeof (raw.c ?? raw.categoria)!=="string" ||
+        (raw.dividendosImportados!=null && !Array.isArray(raw.dividendosImportados)) ||
+        (raw.ajustes!=null && !Array.isArray(raw.ajustes))) throw Error("Formato incompatível.");
+    if (raw.id) {
+      const id = String(raw.id), registro = JSON.stringify(raw);
+      if (ids.get(id) === registro) continue;
+      if (ids.has(id)) throw Error("Mesmo identificador em posições divergentes.");
+      ids.set(id, registro);
+    }
+    const movs = raw.movimentacoes ?? [];
+    if (!Array.isArray(movs)) throw Error("Histórico inválido.");
+    const movimentacoes = movs.map(m => {
+      if (!["compra","venda","rendimento"].includes(m.tipo)) throw Error("Tipo de movimentação desconhecido.");
+      if (m.id && movimentos.has(String(m.id))) throw Error("Movimentação repetida. Confira o histórico.");
+      if (m.id) movimentos.add(String(m.id));
+      return {...m, q:m.tipo==="rendimento"?0:decimal(m.q ?? m.quantidade),
+        preco:decimal(m.preco ?? m.p ?? m.valor ?? 0)};
+    });
+    const a = normalizarAtivo({...raw, movimentacoes, q:decimal(raw.q ?? raw.quantidade),
+      p:opcional(raw.p ?? raw.precoMedio), cot:opcional(raw.cot ?? raw.cotacao)});
+    if (!["USD","BRL"].includes(a.m) || a.movimentacoes.length !== movs.length ||
+        a.ajustes.length !== (raw.ajustes ?? []).length) throw Error("Moeda ou histórico incompatível.");
+    if (a.dividendosImportados.length !== (raw.dividendosImportados ?? []).length)
+      throw Error("Há proventos inválidos no arquivo.");
+    if (a.q > 0 && !a.p) {
+      const custo = opcional(raw.custoAquisicao);
+      if (custo) a.p = custo / a.q;
+      else if (!a.ajustes.length && a.movimentacoes.every(m => m.tipo==="rendimento" ||
+          (m.data && m.data<=hoje && Number.isFinite(Date.parse(m.data)) && new Date(m.data).toISOString().startsWith(m.data)))) {
+        const pos = Fiscal.posicao(a, hoje);
+        if (pos.custo > 0 && Math.abs(pos.q-a.q)<1e-8) a.p = pos.custo/a.q;
+      }
+    }
+    if (!Number.isFinite(a.p) || !Number.isFinite(a.q*a.cot) || !Number.isFinite(a.q*a.p))
+      throw Error("Valores fora do intervalo suportado.");
+    lotes.push(a);
+  }
+  const resultado = consolidarAtivosDuplicados(migrarHistoricoInicial(lotes).migrados);
+  if (resultado.some(a=>!Number.isFinite(a.q*a.p) || !Number.isFinite(a.q*a.cot)))
+    throw Error("Total fora do intervalo suportado.");
+  return resultado;
+}
+
 function consolidarAtivosDuplicados(lista) {
   const consolidados = new Map();
 
@@ -283,8 +347,15 @@ function consolidarAtivosDuplicados(lista) {
     const custoTotal = (quantidadeAnterior * numeroSeguro(existente.p)) +
       (quantidadeNova * numeroSeguro(ativo.p));
 
+    if (existente.c !== ativo.c || (existente.tickerMercado && ativo.tickerMercado && existente.tickerMercado !== ativo.tickerMercado))
+      throw Error("Cadastros incompatíveis para " + ativo.t);
+    existente.tickerMercado ||= ativo.tickerMercado;
+    existente.ajustes.push(...ativo.ajustes);
+    existente.dividendosImportados = unirProventos(existente.dividendosImportados, ativo.dividendosImportados);
+    existente.baseProventos ||= ativo.baseProventos;
+    if (ativo.cot > 0) existente.cotPendente = ativo.cotPendente;
     existente.q = quantidadeTotal;
-    existente.p = quantidadeTotal > 0 ? custoTotal / quantidadeTotal : 0;
+    existente.p = quantidadeTotal > 0 && (!quantidadeAnterior || existente.p>0) && (!quantidadeNova || ativo.p>0) ? custoTotal / quantidadeTotal : 0;
     existente.cot = numeroSeguro(ativo.cot) > 0 ? numeroSeguro(ativo.cot) : existente.cot;
     existente.dy = numeroSeguro(ativo.dy) > 0 ? numeroSeguro(ativo.dy) : existente.dy;
     existente.data = ativo.data || existente.data;
@@ -343,14 +414,7 @@ function carregarAtivos() {
       if(localStorage.getItem(CHAVE_ANTERIOR)!==anterior) throw Error("Falha na cópia de segurança");
     }
 
-    const consolidados = consolidarAtivosDuplicados(
-      dados.map(normalizarAtivo).filter((ativo) => ativo.t)
-    );
-    const { migrados, houveMigracao } = migrarHistoricoInicial(consolidados);
-
-
-
-    return migrados;
+    return dados.length ? prepararCarteira(dados) : [];
   } catch (erro) {
     leituraSegura=false;
     window.alert("A carteira não pôde ser carregada ou copiada. A gravação foi bloqueada para preservar o original. Não limpe os dados do navegador.");
@@ -449,7 +513,7 @@ function rotuloCategoriaCarteira(categoriaAtivo) {
 function atualizarFiltrosRapidosCategoria() {
   if (!categoryQuickFilters || !filtroCategoria) return;
 
-  const contagens = ativos.reduce((mapa, ativo) => {
+  const contagens = ativos.filter(a=>a.q>0).reduce((mapa, ativo) => {
     mapa.set(ativo.c, (mapa.get(ativo.c) || 0) + 1);
     return mapa;
   }, new Map());
@@ -459,7 +523,7 @@ function atualizarFiltrosRapidosCategoria() {
   const selecionada = filtroCategoria.value || "Todos";
 
   categoryQuickFilters.innerHTML = categorias.map((cat) => {
-    const quantidadeCategoria = cat === "Todos" ? ativos.length : (contagens.get(cat) || 0);
+    const quantidadeCategoria = cat === "Todos" ? ativos.filter(a=>a.q>0).length : (contagens.get(cat) || 0);
     return `<button type="button" class="category-chip ${selecionada === cat ? "active" : ""}" data-category-filter="${escaparHtml(cat)}">${escaparHtml(rotuloCategoriaCarteira(cat))}<span>${quantidadeCategoria}</span></button>`;
   }).join("");
 }
@@ -477,7 +541,7 @@ function obterAtivosVisiveis() {
         categoriaSelecionada === "Todos" || ativo.c === categoriaSelecionada;
       const correspondeFavorito = !filtrarFavoritos || ativo.favorito;
 
-      return correspondeBusca && correspondeCategoria && correspondeFavorito;
+      return ativo.q>0 && correspondeBusca && correspondeCategoria && correspondeFavorito;
     })
     .sort((a, b) => compararAtivos(a, b, ordenacao.campo, ordenacao.direcao));
 }
@@ -894,7 +958,7 @@ function atualizar() {
           class="favorite-button ${ativo.favorito ? "active" : ""}"
           type="button"
           data-action="favorito"
-          data-id="${ativo.id}"
+          data-id="${escaparHtml(ativo.id)}"
           aria-label="${ativo.favorito ? "Remover" : "Adicionar"} ${escaparHtml(ativo.t)} dos favoritos"
           title="${ativo.favorito ? "Remover dos favoritos" : "Adicionar aos favoritos"}"
         >★</button>
@@ -916,7 +980,7 @@ function atualizar() {
       <td class="${classeResultado(resultado)}">${!(ativo.cot > 0 && ativo.p > 0) ? "—" : formatarMoeda(resultado, ativo.m)}</td>
       <td class="${classeResultado(rentabilidade)}">${!(ativo.cot > 0 && ativo.p > 0) ? "—" : formatarPercentual(rentabilidade)}</td>
       <td>
-        <button class="details-button" type="button" data-action="detalhes" data-id="${ativo.id}">
+        <button class="details-button" type="button" data-action="detalhes" data-id="${escaparHtml(ativo.id)}">
           Detalhes
         </button>
       </td>
@@ -953,7 +1017,7 @@ function atualizar() {
     botao.setAttribute("aria-pressed", String(ativo));
   });
   estadoVazio.hidden = ativosVisiveis.length > 0;
-  contadorAtivos.textContent = formatarContador(ativosVisiveis.length, ativos.length);
+  contadorAtivos.textContent = formatarContador(ativosVisiveis.length, ativos.filter(a=>a.q>0).length);
 
   const aberto = ativos.find(a=>a.id===ativoNoDrawerId);
   if (aberto) pintarIndicadores(aberto);
@@ -1001,8 +1065,8 @@ function formatarContador(visiveis, total) {
 }
 
 function atualizarIndicadores(totais, possuiBRL, possuiUSD) {
-  indicadorQuantidade.textContent = ativos.length.toLocaleString("pt-BR");
-  indicadorFavoritos.textContent = ativos.filter((ativo) => ativo.favorito).length.toLocaleString("pt-BR");
+  indicadorQuantidade.textContent = ativos.filter(a=>a.q>0).length.toLocaleString("pt-BR");
+  indicadorFavoritos.textContent = ativos.filter((ativo) => ativo.q>0 && ativo.favorito).length.toLocaleString("pt-BR");
 
   const desempenhos = ativos
     .filter((ativo) => numeroSeguro(ativo.p) > 0 && ativo.cot > 0 && ativo.q > 0)
@@ -1228,6 +1292,9 @@ function exportarBackup() {
 
   baixarCarteira(JSON.stringify(backup,null,2),"planner-backup");
 }
+const preImportacao=document.getElementById("preImportacao");
+preImportacao.hidden=!localStorage.getItem("planner-pre-importacao");
+preImportacao.onclick=()=>baixarCarteira(localStorage.getItem("planner-pre-importacao"),"planner-pre-importacao");
 const btnAnterior=document.getElementById("backupAnterior");
 btnAnterior.hidden=!localStorage.getItem(CHAVE_ANTERIOR);
 btnAnterior.onclick=()=>baixarCarteira(localStorage.getItem(CHAVE_ANTERIOR),"planner-anterior");
@@ -1265,24 +1332,38 @@ async function prepararImportacao(evento) {
       throw new Error("O arquivo não contém uma lista válida de ativos.");
     }
 
-    dadosImportacaoPendentes = lista.map(normalizarAtivo).filter((ativo) => ativo.t);
+    dadosImportacaoPendentes = prepararCarteira(lista);
+    const abertas = dadosImportacaoPendentes.filter(a=>a.q>0);
+    const resumo = Patrimonio.consolidar(abertas,null);
     document.getElementById("textoImportacao").textContent =
-      `${dadosImportacaoPendentes.length} ativo(s) serão importados. Os dados atuais serão substituídos.`;
+      `${lista.length} registros → ${abertas.length} posições abertas e ${dadosImportacaoPendentes.length-abertas.length} encerradas. Sem cotação: ${resumo.sem.join(", ")||"nenhuma"}. Sem PM: ${resumo.semPM.join(", ")||"nenhuma"}. Os dados atuais serão substituídos.`;
     modalImportacao.showModal();
   } catch (erro) {
     console.error("Falha ao importar backup:", erro);
-    mostrarToast("Não foi possível ler esse backup.", "error");
+    dadosImportacaoPendentes=null;
+    mostrarToast("Backup recusado. " + erro.message, "error");
   }
 }
 
 function confirmarImportacao() {
   if (!dadosImportacaoPendentes) return;
 
-  ativos = dadosImportacaoPendentes;
-  dadosImportacaoPendentes = null;
-  modalImportacao.close();
-  atualizar();
-  mostrarToast("Backup importado com sucesso.");
+  const antes = ativos;
+  try {
+    if (antes.length) {
+      const copia = JSON.stringify({ativos:antes,versao:BACKUP_VERSION});
+      localStorage.setItem("planner-pre-importacao",copia);
+      if(localStorage.getItem("planner-pre-importacao")!==copia) throw Error();
+    }
+    ativos = dadosImportacaoPendentes;
+    salvarLocalmente();
+  } catch {
+    ativos = antes;
+    window.alert("Importação cancelada. Confira o espaço disponível e recarregue a página.");
+    return;
+  }
+  localStorage.removeItem(QUOTES_STATUS_KEY);
+  location.reload();
 }
 
 function cancelarImportacao() {
@@ -1376,6 +1457,7 @@ function atualizarRendaPassiva() {
 
   const elegiveis=ativos.filter(a=>a.q>0);
   const fx=cambioWM?.valor;
+  const antigo=ativos.some(a=>a.q>0&&a.m==="USD") && fx && Math.abs(Date.now()-Date.parse(cambioWM.data))>8*86400000;
   let custo = 0, renda = 0, cobertos = 0;
   for (const a of elegiveis) {
     const {unitario} = indicadores12(a);
@@ -1931,7 +2013,7 @@ function renderizarHistoricoDrawer(ativo) {
 function preencherSelectMovimentacoes(ativoSelecionadoId = "") {
   const ordenados = [...ativos].sort((a, b) => a.t.localeCompare(b.t, "pt-BR"));
   movAtivo.innerHTML = ordenados.length
-    ? ordenados.map((ativo) => `<option value="${ativo.id}">${escaparHtml(ativo.t)} · ${escaparHtml(ativo.c)} · ${ativo.m}</option>`).join("")
+    ? ordenados.map((ativo) => `<option value="${escaparHtml(ativo.id)}">${escaparHtml(ativo.t)} · ${escaparHtml(ativo.c)} · ${ativo.m}</option>`).join("")
     : '<option value="">Nenhum ativo cadastrado</option>';
 
   if (ativoSelecionadoId && ordenados.some((ativo) => ativo.id === ativoSelecionadoId)) {
@@ -1984,15 +2066,23 @@ function excluirMovimentacao(ativoId, movimentacaoId) {
 
   if (!window.confirm(`Excluir esta ${rotuloTipoMovimentacao(mov.tipo).toLowerCase()} de ${ativo.t}?`)) return;
 
-  // Reverte apenas movimentações que alteram a posição, preservando consistência da carteira.
+  // A reversão simples só vale se não houve negociações ou ajustes posteriores.
+  const posteriores = ativo.movimentacoes.some((m,i) =>
+    m.tipo !== "rendimento" && m !== mov &&
+    (m.data > mov.data || (m.data === mov.data && i > ativo.movimentacoes.indexOf(mov))));
+  if (mov.tipo !== "rendimento" && (posteriores || ativo.ajustes?.some(e=>e.data>=mov.data))) {
+    window.alert("Revise os eventos e operações posteriores antes de excluir esta movimentação.");
+    return;
+  }
   if (mov.tipo === "compra") {
     const qtdAtual = numeroSeguro(ativo.q);
     const qtdMov = numeroSeguro(mov.q);
-    const qtdNova = Math.max(0, qtdAtual - qtdMov);
+    if (qtdMov>qtdAtual) return window.alert("Quantidade incompatível com o saldo.");
+    const qtdNova = qtdAtual - qtdMov;
     const custoAtual = qtdAtual * numeroSeguro(ativo.p);
     const custoMov = qtdMov * numeroSeguro(mov.preco);
     ativo.q = qtdNova;
-    ativo.p = qtdNova > 0 ? Math.max(0, (custoAtual - custoMov) / qtdNova) : 0;
+    ativo.p = qtdNova > 0 && mov.preco>0 ? Math.max(0, (custoAtual - custoMov) / qtdNova) : 0;
   } else if (mov.tipo === "venda") {
     ativo.q = numeroSeguro(ativo.q) + numeroSeguro(mov.q);
   }
@@ -2031,7 +2121,7 @@ function atualizarMovimentacoes() {
         <td><strong>${formatarMoeda(total, mov.moeda)}</strong></td>
         <td>${escaparHtml(mov.corretora || "—")}</td>
         <td>${escaparHtml(mov.observacao || "—")}</td>
-        <td><button type="button" class="table-action delete" data-delete-movement="${mov.id}" data-asset-id="${mov.ativoId}">Excluir</button></td>
+        <td><button type="button" class="table-action delete" data-delete-movement="${escaparHtml(mov.id)}" data-asset-id="${escaparHtml(mov.ativoId)}">Excluir</button></td>
       </tr>`;
   }).join("");
 
@@ -2218,8 +2308,8 @@ async function buscarCotacaoBrapiAtivo(ativo) {
       const resultados = await buscarLoteBrapi([simbolo]);
       const resultado = resultados.find((item) => {
         const recebido = String(item?.symbol || item?.stock || "").trim().toUpperCase();
-        return recebido === simbolo;
-      }) || resultados[0];
+        return recebido === simbolo && (!item.currency || item.currency==="BRL");
+      });
       const preco = extrairPrecoBrapi(resultado);
       if (Number.isFinite(preco) && preco > 0) {
         encontrados.push({
@@ -2245,25 +2335,19 @@ async function buscarCotacaoBrapiAtivo(ativo) {
 
 function ativosElegiveisBrapi() {
   const categoriasB3 = new Set(["Ação", "FII", "ETF Brasil", "BDR"]);
-  return ativos.filter((ativo) => ativo.m === "BRL" && categoriasB3.has(ativo.c) && ativo.t);
+  return ativos.filter((ativo) => ativo.m === "BRL" && ativo.q>0 && categoriasB3.has(ativo.c) && ativo.t);
 }
 
 
 function ativosElegiveisFinnhub() {
   const categoriasInternacionais = new Set(["Stock", "ETF Internacional", "REIT"]);
-  return ativos.filter((ativo) => ativo.m === "USD" && categoriasInternacionais.has(ativo.c) && ativo.t);
+  return ativos.filter((ativo) => ativo.m === "USD" && ativo.q>0 && categoriasInternacionais.has(ativo.c) && ativo.t);
 }
 
 function simbolosConsultaFinnhub(ativo) {
   const tickerBase = String(ativo?.t || "").trim().toUpperCase().replace(/\s+/g, "");
   if (!tickerBase) return [];
 
-  // Se o usuário já informou um sufixo de bolsa (ex.: CSPX.L), respeitamos exatamente o ticker.
-  if (tickerBase.includes(".")) return [tickerBase];
-
-  // ETFs internacionais/UCITS em USD oferecidos pela Avenue podem ser listados em Londres.
-  // Primeiro tentamos o ticker como cadastrado e, se a Finnhub não encontrar, tentamos o RIC da LSE (.L).
-  if (ativo?.c === "ETF Internacional") return [tickerBase, `${tickerBase}.L`];
 
   return [tickerBase];
 }
@@ -2296,6 +2380,9 @@ async function buscarCotacaoFinnhubAtivo(ativo) {
   for (const simbolo of candidatos) {
     try {
       const dados = await buscarCotacaoFinnhub(simbolo);
+      if (dados?.symbol!==simbolo || dados.currency!=="USD" || !(dados.price>0) ||
+          !dados.timestamp || Math.abs(Date.now()-dados.timestamp*1000)>7*86400000)
+        throw Error("Cotação inválida ou antiga");
       return { ...dados, symbolRequested: simbolo };
     } catch (erro) {
       ultimoErro = erro;
@@ -2392,7 +2479,15 @@ async function atualizarCotacoes() {
   if (ativosB3.length) {
     for (const ativo of ativosB3) {
       try {
-        const cotacaoB3 = await buscarCotacaoBrapiAtivo(ativo);
+        let cotacaoB3;
+        try { cotacaoB3 = await buscarCotacaoBrapiAtivo(ativo); }
+        catch (erro) {
+          if (!/^[A-Z0-9]{4}\d{1,2}$/.test(ativo.tickerMercado || ativo.t)) throw erro;
+        }
+        if (!cotacaoB3 && /^[A-Z0-9]{4}\d{1,2}$/.test(ativo.tickerMercado || ativo.t)) {
+          const symbol=ativo.tickerMercado || ativo.t;
+          cotacaoB3={symbol,price:(await mercadoWM("br",symbol)).valor};
+        }
         if (cotacaoB3?.ambiguous) {
           const escolhido = await escolherTickerB3(ativo, cotacaoB3.candidates);
           if (escolhido) {
@@ -2427,7 +2522,13 @@ async function atualizarCotacoes() {
     for (const ativo of ativosInternacionais) {
       try {
         const ric=Patrimonio.lse(ativo);
-        const dados = ric?{price:(await mercadoWM("lse",ric)).valor}:await buscarCotacaoFinnhubAtivo(ativo);
+        let dados;
+        if (ric) dados={price:(await mercadoWM("lse",ric)).valor};
+        else {
+          if (!/^[A-Z]{1,6}$/.test(ativo.t)) throw Error("Confirme a bolsa e a moeda");
+          try { dados=await buscarCotacaoFinnhubAtivo(ativo); }
+          catch { dados={price:(await mercadoWM("us",ativo.t)).valor}; }
+        }
         const novoPreco = numeroSeguro(dados?.price ?? dados?.c, NaN);
         if (Number.isFinite(novoPreco) && novoPreco > 0) {
           ativo.cotPendente=false; ativo.cot = novoPreco;
@@ -2459,6 +2560,7 @@ async function atualizarCotacoes() {
     quotesStatusTime.textContent = formatarDataHoraCotacoes(agora);
     mostrarToast(`${totalAtualizados} cotações atualizadas (B3 + internacional).`);
   } else {
+    atualizar();
     quotesStatusPanel.classList.remove("is-loading", "is-success");
     quotesStatusPanel.classList.add("is-error");
     quotesStatusIcon.textContent = "!";
@@ -2842,7 +2944,7 @@ formAtivo.addEventListener("submit", async (evento) => {
       const quantidadeTotal = quantidadeAnterior + dadosBase.q;
 
       existente.q = quantidadeTotal;
-      existente.p = quantidadeTotal > 0 ? (custoAnterior + custoNovaCompra) / quantidadeTotal : 0;
+      existente.p = dadosBase.p>0 && (!quantidadeAnterior || existente.p>0) ? (custoAnterior + custoNovaCompra) / quantidadeTotal : 0;
       existente.cot = dadosBase.cot > 0 ? dadosBase.cot : existente.cot;
       existente.dy = dadosBase.dy > 0 ? dadosBase.dy : existente.dy;
       existente.data = dadosBase.data || existente.data;
@@ -2857,7 +2959,7 @@ formAtivo.addEventListener("submit", async (evento) => {
       const novoAtivo = {
         ...dadosBase,
         tickerMercado: dadosBase.tickerMercado || dadosBase.t,
-        cot: dadosBase.cot > 0 ? dadosBase.cot : dadosBase.p,
+        cot: dadosBase.cot,
         movimentacoes: [novaMovimentacao],
         dividendosImportados: []
       };
@@ -2898,8 +3000,9 @@ let cambioWM=null, falhaFX=false, mesWM="", pedindoFX;
 try{cambioWM=JSON.parse(localStorage.getItem("planner-usdbrl-v1"))}catch{}
 function apresentarTotal(){
   const fx=cambioWM?.valor;
+  const antigo=ativos.some(a=>a.q>0&&a.m==="USD") && fx && Math.abs(Date.now()-Date.parse(cambioWM.data))>8*86400000;
   const r=Patrimonio.consolidar(ativos,fx);
-  const parcial=r.sem.length>0||r.total==null||r.antigas.length>0||falhaFX;
+  const parcial=r.sem.length>0||r.total==null||r.antigas.length>0||falhaFX||antigo;
   campoWM("rotuloTotal").textContent=parcial?"Patrimônio parcial em reais":"Patrimônio total de mercado";
   campoWM("totalGlobal").textContent=dinheiroWM(r.total);
   campoWM("valorBR").textContent=dinheiroWM(r.br);
@@ -2907,6 +3010,7 @@ function apresentarTotal(){
   campoWM("valorConvertido").textContent=fx?dinheiroWM(r.usd*fx):"Aguardando câmbio";
   campoWM("fxBotao").textContent=fx?"↻ US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" · "+formatarData(cambioWM.data)+" · "+cambioWM.fonte:"↻ Consultar dólar";
   campoWM("alertaGlobal").textContent=[
+    antigo?"Câmbio com mais de sete dias.":"",
     falhaFX?(fx?"Câmbio salvo. Falha ao atualizar.":"Câmbio indisponível."):"",
     r.sem.length?"Sem preço: "+r.sem.join(", "):"",
     r.antigas.length?"Último preço salvo: "+r.antigas.join(", "):"",
@@ -2920,6 +3024,7 @@ async function mercadoWM(tipo,symbol=""){
   const r=await fetch("/.netlify/functions/mercado?"+new URLSearchParams({tipo,symbol}),{signal:AbortSignal.timeout(17000)});
   if(!r.ok)throw Error("Sem dados de mercado");
   const d=await r.json();
+  if(tipo!=="fx" && d.ticker!==(tipo==="br"?symbol+".SA":symbol))throw Error("Ticker divergente");
   if(!(d.valor>0)||!Number.isFinite(d.valor)||!validarData(d.data)||d.moeda!==(["fx","br"].includes(tipo)?"BRL":"USD"))throw Error("Preço ou moeda inválida");
   return d;
 }
@@ -2957,6 +3062,8 @@ function calendarioWM(linhas,hoje,moeda,busca){
   const fmt=v=>dinheiroWM(v,moeda);
   const nomes=["Registrado","A conferir","Previsto"],meses="Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ");
   campoWM("legendaAgenda").innerHTML=chaves.map((k,i)=>`<span><i style="background:${cores[i]}"></i>${nomes[i]} · <strong>${fmt(serie.reduce((s,m)=>s+m[k],0))}</strong></span>`).join("");
+  campoWM("trimestres").innerHTML=Patrimonio.trimestres(serie).map((valor,i)=>
+    `<span>${i+1}º tri · ${ano}<strong>${fmt(valor)}</strong></span>`).join("");
   campoWM("serieAgenda").innerHTML=serie.map((m,i)=>{
     const id=String(i+1).padStart(2,"0");
     const dica=chaves.map((k,j)=>nomes[j]+" "+fmt(m[k])).join(" · ");
