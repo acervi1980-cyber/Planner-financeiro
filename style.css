@@ -2226,3 +2226,17 @@ html[data-theme="dark"] .asset-logo.has-image {
   background: color-mix(in srgb, var(--loss-soft) 64%, var(--card));
 }
 .dividends-summary { margin: 0 0 16px; }
+
+.provento-filtros {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0;font-size:13px}
+.provento-filtros input,.provento-filtros select,#conferencia input,#conferencia select {
+  background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px;max-width:100%;
+}
+#conferencia {width:min(460px,95vw)}
+#conferencia label,#conferencia p {display:grid;gap:6px;margin:14px 0;font-size:14px}
+#conferencia output {color:var(--loss)}
+#conferencia button,[data-conferir],#consultarAtivo {border:0;border-radius:8px;background:var(--green);color:white;padding:9px 14px;cursor:pointer}
+#conferencia #cancelarConferencia,#consultarAtivo {background:var(--card);color:var(--text);border:1px solid var(--line)}
+#viewDividendos .table-wrapper {overflow:auto}
+#viewDividendos table {min-width:800px}
+#viewDividendos td {line-height:1.55}
+#viewDividendos [hidden],#consultarAtivo[hidden] {display:none}

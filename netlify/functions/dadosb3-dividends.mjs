@@ -16,6 +16,7 @@ function normalizarData(valor) {
 function normalizarEvento(item, symbol) {
   return {
     symbol,
+    parcela: String(item?.parcela ?? ""),
     label: String(item?.tipo || item?.label || "DIVIDENDO").toUpperCase(),
     rate: Number(item?.valor ?? item?.rate ?? 0),
     paymentDate: normalizarData(
@@ -82,6 +83,10 @@ export async function handler(event) {
       ? (Array.isArray(payload?.proventos_recentes) ? payload.proventos_recentes : [])
       : (Array.isArray(payload?.proventos) ? payload.proventos : []);
 
+    const total = kind === "fii" ? payload?.dy_12m?.rendimento_12m : payload?.dividend_yield_12m?.proventos_12m;
+    if (!Array.isArray(kind === "fii" ? payload?.proventos_recentes : payload?.proventos)) {
+      return json(502, {error: "Dados B3 enviou um formato inesperado."});
+    }
     const dividends = origem
       .map((item) => normalizarEvento(item, symbol))
       .filter((item) =>
@@ -98,6 +103,7 @@ export async function handler(event) {
     return json(200, {
       symbol,
       source: "Dados B3",
+      porUnidade12m: Number.isFinite(total) && total >= 0 ? total : null,
       dividends
     });
   } catch (error) {
@@ -106,3 +112,4 @@ export async function handler(event) {
     });
   }
 }
+

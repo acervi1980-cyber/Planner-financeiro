@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.16</title>
+  <title>Planner Financeiro · v1.9.17 RC</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,7 +24,7 @@
         <a class="active" href="#dashboard" data-view="dashboard">Dashboard</a>
         <a href="#carteira" data-scroll="carteira">Carteira</a>
         <a href="#renda-passiva" data-view="renda-passiva">Renda Passiva</a>
-        <a href="#dividendos" data-view="renda-passiva" data-dividendos-link="true">Dividendos</a>
+        <a href="#dividendos" data-view="dividendos">Dividendos</a>
         <a href="#movimentacoes" data-view="movimentacoes">Movimentações</a>
         <a href="#" aria-disabled="true">Metas</a>
         <a href="#" aria-disabled="true">Análises</a>
@@ -32,7 +32,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.16 · Dividendos via Dados B3</span>
+        <span>Versão 1.9.17 RC · Dividendos via Dados B3</span>
       </div>
     </aside>
 
@@ -227,7 +227,7 @@
           <div class="passive-hero-copy">
             <span class="eyebrow">Sua renda passiva estimada</span>
             <strong id="rendaHeroValor">R$ 0,00 por mês</strong>
-            <p id="rendaHeroTexto">Preencha o Dividend Yield dos ativos para visualizar sua projeção.</p>
+            <p id="rendaHeroTexto">Atualize os proventos ou informe o DY manual.</p>
           </div>
           <div class="passive-hero-progress">
             <div>
@@ -242,7 +242,7 @@
           <article class="card passive-card">
             <small>Dividendos projetados — mês</small>
             <h2 id="rendaMensalProjetada">R$ 0,00</h2>
-            <span class="card-detail" id="rendaMensalDetalhe">Estimativa pelos DYs cadastrados</span>
+            <span class="card-detail" id="rendaMensalDetalhe">Proventos de 12 meses ou DY manual</span>
           </article>
 
           <article class="card passive-card">
@@ -374,11 +374,13 @@
           </article>
         </section>
 
+      </section>
+      <section class="app-view" id="viewDividendos" hidden>
         <section class="panel dividends-panel" id="dividendosReais">
           <div class="panel-header portfolio-header">
             <div>
               <h3>Dividendos e proventos</h3>
-              <small>Proventos importados do Dados B3 e valores estimados para a sua posição histórica</small>
+              <small>Dados B3 informa os eventos. Confirme o valor líquido pelo extrato da corretora.</small>
             </div>
             <div class="data-actions">
               <button type="button" class="quote-update-button compact-button" id="btnAtualizarDividendos">↻ Atualizar dividendos</button>
@@ -386,38 +388,42 @@
           </div>
 
           <div class="dividends-status" id="dividendsStatus" aria-live="polite">
-            <strong id="dividendsStatusTitle">Dividendos prontos para consulta</strong>
-            <span id="dividendsStatusText">O Planner usa o Dados B3 para importar proventos de ações e FIIs brasileiros.</span>
+            <strong id="dividendsStatusTitle">Sincronização de proventos</strong>
+            <span id="dividendsStatusText">Atualize os eventos e confira os pagamentos. Os filtros afetam apenas a tabela.</span>
           </div>
 
           <section class="passive-summary dividends-summary" aria-label="Resumo de dividendos recebidos">
             <article class="card passive-card">
-              <small>Recebido em 2026</small>
+              <small id="anoProvento">Recebido no ano</small>
               <h2 id="dividendosAnoAtual">R$ 0,00</h2>
-              <span class="card-detail">Estimativa pelos eventos e sua quantidade na data-com</span>
+              <span class="card-detail">Créditos registrados em Movimentações</span>
             </article>
             <article class="card passive-card">
               <small>Últimos 12 meses</small>
               <h2 id="dividendos12Meses">R$ 0,00</h2>
-              <span class="card-detail">Dividendos, JCP e rendimentos importados</span>
+              <span class="card-detail">Mês atual e os 11 anteriores</span>
             </article>
             <article class="card passive-card">
-              <small>Total importado</small>
+              <small>Total recebido</small>
               <h2 id="dividendosTotal">R$ 0,00</h2>
               <span class="card-detail" id="dividendosTotalDetalhe">Nenhum evento importado</span>
             </article>
           </section>
 
+          <div class="provento-filtros">
+            <input type="search" placeholder="Buscar ativo" aria-label="Buscar ativo nos proventos" id="tickerProvento">
+            <select id="filtroProvento" aria-label="Situação do provento">
+              <option value="">Todos os eventos</option><option>A conferir</option>
+              <option value="creditos">Créditos registrados</option><option>Previsto</option><option>Revisar</option>
+            </select>
+            <strong id="pendenciasProvento"></strong>
+          </div>
           <div class="table-wrapper compact-table-wrapper">
             <table class="passive-table">
               <thead>
                 <tr>
-                  <th>Pagamento</th>
-                  <th>Ativo</th>
-                  <th>Tipo</th>
-                  <th>Valor por ação/cota</th>
-                  <th>Qtd. na data-com</th>
-                  <th>Recebido estimado</th>
+                  <th>Pagamento</th><th>Ativo / tipo</th><th>Data-com / qtd.</th>
+                  <th>R$ por unidade</th><th>Estimativa</th><th>Recebido</th><th>Situação</th>
                 </tr>
               </thead>
               <tbody id="tabelaDividendosReais"></tbody>
@@ -427,7 +433,16 @@
             <strong>Nenhum provento importado ainda.</strong>
             <span>Clique em “Atualizar dividendos” para consultar os ativos brasileiros da carteira.</span>
           </div>
-          <p class="calculation-note">O valor recebido é calculado pela quantidade registrada no Planner na data-com do evento. Se o histórico de compras/vendas estiver incompleto, o valor pode diferir do extrato da corretora.</p>
+          <p class="calculation-note">Estimativa baseada na posição na data-com. “Revisar” indica data ausente. “Lançado” indica crédito sem vínculo com um evento. A consulta não acessa a conta da corretora.</p>
+          <dialog id="conferencia" aria-labelledby="tituloConferencia">
+            <form>
+              <h3 id="tituloConferencia">Conferir crédito</h3><p></p>
+              <label>Movimentação<select name="vinculo"></select></label>
+              <label>Valor líquido do extrato (R$)<input type="number" name="liquido" required min="0.01" step="0.01" inputmode="decimal"></label>
+              <output role="alert"></output>
+              <div class="dialog-actions"><button type="button" id="cancelarConferencia">Cancelar</button><button type="submit">Confirmar crédito</button></div>
+            </form>
+          </dialog>
         </section>
 
       </section>
@@ -570,7 +585,7 @@
         </div>
 
         <div class="field-group">
-          <label for="dy">Dividend Yield anual (%)</label>
+          <label for="dy">Dividend Yield manual (%) · opcional</label>
           <input id="dy" type="number" min="0" step="0.01" placeholder="0,00">
         </div>
 
@@ -623,13 +638,15 @@
       <div><span>Cotação atual</span><strong id="drawerCotacao">R$ 0,00</strong></div>
       <div><span>Valor investido</span><strong id="drawerInvestido">R$ 0,00</strong></div>
       <div><span>Valor de mercado</span><strong id="drawerMercado">R$ 0,00</strong></div>
-      <div><span>Dividend Yield</span><strong id="drawerDy">0,00%</strong></div>
+      <div><span>Dividend Yield anual</span><strong id="drawerDy">0,00%</strong></div>
     </div>
 
     <section class="drawer-income-card">
       <span>Seu Yield on Cost</span>
       <strong id="drawerYoc">0,00% ao ano</strong>
       <p id="drawerYocMensal">Equivale a 0,00% ao mês sobre o valor investido.</p>
+      <button type="button" id="consultarAtivo" class="compact-button">Atualizar proventos</button>
+      <p id="estadoAtivo" role="status"></p>
       <div class="drawer-income-values">
         <div><span>Projeção mensal</span><strong id="drawerRendaMensal">R$ 0,00</strong></div>
         <div><span>Projeção anual</span><strong id="drawerRendaAnual">R$ 0,00</strong></div>
