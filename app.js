@@ -1,6 +1,6 @@
 const STORAGE_KEY = "planner";
 const THEME_KEY = "planner-theme";
-const BACKUP_VERSION = 4;
+const BACKUP_VERSION = 5;
 const PASSIVE_SETTINGS_KEY = "planner-passive-settings";
 const SUMMARY_CURRENCY_KEY = "planner-summary-currency";
 const MOVEMENT_CURRENCY_KEY = "planner-movement-currency";
@@ -242,6 +242,8 @@ function normalizarAtivo(ativo) {
     corretora: String(ativo.corretora ?? "").trim(),
     favorito: Boolean(ativo.favorito),
     movimentacoes,
+    ajustes: Array.isArray(ativo.ajustes)?ativo.ajustes.filter(e=>e&&validarData(e.data)&&Number.isFinite(e.delta)):[],
+    cotPendente: Boolean(ativo.cotPendente),
     baseProventos: ativo.baseProventos || null,
     dividendosImportados: Array.isArray(ativo.dividendosImportados)
       ? ativo.dividendosImportados.map((evento) => ({
@@ -826,14 +828,14 @@ function abrirDrawerAtivo(id) {
   drawerCategoria.textContent = ativo.c;
   drawerTicker.textContent = ativo.t;
   drawerMoeda.textContent = descricaoMoeda(ativo.m);
-  drawerResultado.textContent = !(ativo.cot > 0) ? "—" : formatarMoeda(resultado, ativo.m);
+  drawerResultado.textContent = !(ativo.cot > 0 && ativo.p > 0) ? "—" : formatarMoeda(resultado, ativo.m);
   drawerResultado.className = classeResultado(resultado);
-  drawerRentabilidade.textContent = !(ativo.cot > 0) ? "—" : formatarPercentual(rentabilidade);
+  drawerRentabilidade.textContent = !(ativo.cot > 0 && ativo.p > 0) ? "—" : formatarPercentual(rentabilidade);
   drawerRentabilidade.className = classeResultado(rentabilidade);
-  drawerQuantidade.textContent = ativo.q.toLocaleString("pt-BR");
-  drawerPrecoMedio.textContent = formatarMoeda(ativo.p, ativo.m);
+  drawerQuantidade.textContent = ativo.q.toLocaleString("pt-BR",{maximumFractionDigits:8});
+  drawerPrecoMedio.textContent = !ativo.p?"—":formatarMoeda(ativo.p, ativo.m);
   drawerCotacao.textContent = !(ativo.cot > 0) ? "—" : formatarMoeda(ativo.cot, ativo.m);
-  drawerInvestido.textContent = formatarMoeda(investido, ativo.m);
+  drawerInvestido.textContent = !ativo.p?"—":formatarMoeda(investido, ativo.m);
   drawerMercado.textContent = !(ativo.cot > 0) ? "—" : formatarMoeda(mercado, ativo.m);
   pintarIndicadores(ativo);
   consultarNoPainel(ativo);
@@ -892,12 +894,12 @@ function atualizar() {
         </div>
       </td>
       <td>${escaparHtml(ativo.c)}</td>
-      <td>${ativo.q.toLocaleString("pt-BR")}</td>
-      <td>${formatarMoeda(ativo.p, ativo.m)}</td>
+      <td>${ativo.q.toLocaleString("pt-BR",{maximumFractionDigits:8})}</td>
+      <td>${ativo.p?formatarMoeda(ativo.p, ativo.m):"Pendente"}</td>
       <td>${!(ativo.cot > 0) ? "Sem cotação" : formatarMoeda(ativo.cot, ativo.m)}</td>
       <td>${!(ativo.cot > 0) ? "—" : formatarMoeda(mercado, ativo.m)}</td>
-      <td class="${classeResultado(resultado)}">${!(ativo.cot > 0) ? "—" : formatarMoeda(resultado, ativo.m)}</td>
-      <td class="${classeResultado(rentabilidade)}">${!(ativo.cot > 0) ? "—" : formatarPercentual(rentabilidade)}</td>
+      <td class="${classeResultado(resultado)}">${!(ativo.cot > 0 && ativo.p > 0) ? "—" : formatarMoeda(resultado, ativo.m)}</td>
+      <td class="${classeResultado(rentabilidade)}">${!(ativo.cot > 0 && ativo.p > 0) ? "—" : formatarPercentual(rentabilidade)}</td>
       <td>
         <button class="details-button" type="button" data-action="detalhes" data-id="${ativo.id}">
           Detalhes
@@ -912,22 +914,24 @@ function atualizar() {
 
   const totalResumo = totais[moedaResumo];
   const faltantes = ativos.filter(a=>a.m === moedaResumo && a.q>0 && !(a.cot>0)).map(a=>a.t);
-  const parcial = faltantes.length > 0;
+  const pmFalta=ativos.some(a=>a.m===moedaResumo&&a.q>0&&!(a.p>0));
+  const parcial = faltantes.length > 0 || pmFalta;
+  apresentarTotal();listaAjustes();
   const ativosNaMoeda = ativos.filter((ativo) => ativo.m === moedaResumo).length;
   const nomeMoeda = moedaResumo === "USD" ? "Dólar" : "Real";
 
-  valorInvestidoEl.textContent = formatarMoeda(totalResumo.investido, moedaResumo);
+  valorInvestidoEl.textContent = pmFalta ? "—" : formatarMoeda(totalResumo.investido, moedaResumo);
   valorMercadoEl.textContent = formatarMoeda(totalResumo.mercado, moedaResumo);
   lucroPrejuizoEl.textContent = parcial ? "—" : formatarMoeda(totalResumo.lucro, moedaResumo);
 
   const resultadoSinal = parcial ? 0 : totalResumo.lucro;
   lucroPrejuizoEl.className = classeResultado(resultadoSinal);
 
-  rentabilidadeCarteiraEl.textContent = parcial ? "Cotação pendente" : formatarPercentual(totalResumo.rentabilidade);
+  rentabilidadeCarteiraEl.textContent = parcial ? (pmFalta?"Preço médio pendente":"Cotação pendente") : formatarPercentual(totalResumo.rentabilidade);
   rentabilidadeCarteiraEl.className = `card-detail ${classeResultado(resultadoSinal)}`;
 
   detalheInvestidoEl.textContent = `${ativosNaMoeda} ${ativosNaMoeda === 1 ? "ativo" : "ativos"} em ${nomeMoeda}`;
-  detalheMercadoEl.textContent = parcial ? "Parcial · sem cotação: "+faltantes.join(", ") : `Patrimônio da carteira em ${nomeMoeda}`;
+  detalheMercadoEl.textContent = faltantes.length ? "Parcial · sem cotação: "+faltantes.join(", ") : `Patrimônio da carteira em ${nomeMoeda}`;
 
   summaryCurrencyButtons.forEach((botao) => {
     const ativo = botao.dataset.summaryCurrency === moedaResumo;
@@ -1006,8 +1010,12 @@ function atualizarIndicadores(totais, possuiBRL, possuiUSD) {
     indicadorPiorAtivo.textContent = "—";
     indicadorPiorAtivo.className = "neutral";
   }
-  indicadorDyBRL.textContent = formatarPercentual(totais.BRL.dyMedio);
-  indicadorDyUSD.textContent = formatarPercentual(totais.USD.dyMedio);
+  for(const [moeda,el] of [["BRL",indicadorDyBRL],["USD",indicadorDyUSD]]){
+    const todos=ativos.filter(a=>a.m===moeda&&a.q>0);
+    const com=todos.filter(a=>indicadores12(a).dy!==null&&a.cot>0);
+    const valor=com.reduce((s,a)=>s+a.q*a.cot,0);
+    el.textContent=valor?formatarPercentual(com.reduce((s,a)=>s+a.q*a.cot*indicadores12(a).dy,0)/valor)+(com.length<todos.length?" · "+com.length+"/"+todos.length:""):"—";
+  }
   indicadorRendimentos.textContent = formatarResumo(
     totais.BRL.rendimentos,
     totais.USD.rendimentos,
@@ -1344,10 +1352,12 @@ function atualizarRendaPassiva() {
   rendaMensalProjetada.textContent = formatarLinhasMoeda(mensalBRL, mensalUSD);
   rendaAnualProjetada.textContent = formatarLinhasMoeda(anualBRL, anualUSD);
 
-  const investidoTotalSinal = dados.BRL.investido + dados.USD.investido;
-  const rendaAnualSinal = dados.BRL.anual + dados.USD.anual;
-  const yocMedio = investidoTotalSinal > 0 ? (rendaAnualSinal / investidoTotalSinal) * 100 : 0;
-  yocMedioCarteira.textContent = formatarPercentual(yocMedio);
+  const elegiveis=ativos.filter(a=>a.q>0);
+  const fx=cambioWM?.valor;
+  const completos=elegiveis.every(a=>a.p>0&&indicadores12(a).unitario!==null&&(a.m==="BRL"||fx>0));
+  const custo=dados.BRL.investido+dados.USD.investido*(fx||0);
+  yocMedioCarteira.textContent=completos&&custo?formatarPercentual(100*(anualBRL+anualUSD*(fx||0))/custo):"—";
+  yocMedioCarteira.title=completos?"Convertido pelo câmbio exibido":"Faltam proventos, preços médios ou câmbio";
 
   metaRendaMensal.value = passiveSettings.metaMensal || "";
   aporteMensal.value = passiveSettings.aporteMensal || "";
@@ -1372,6 +1382,8 @@ function atualizarRendaPassiva() {
     : "Atualize os proventos ou informe o DY manual.";
 
 
+  const ausentes=elegiveis.filter(a=>indicadores12(a).unitario===null);
+  if(ausentes.length) rendaHeroTexto.textContent+=" Projeção parcial. Sem base para "+ausentes.length+" ativo(s).";
   rendaMensalDetalhe.textContent =
     ativos.some((ativo) => indicadores12(ativo).unitario > 0)
       ? "Proventos de 12 meses ou DY manual"
@@ -1498,7 +1510,7 @@ function renderizarTabelaRendaAtivos() {
           </div>
         </td>
         <td>${indicadores12(ativo).dy === null ? "—" : formatarPercentual(indicadores12(ativo).dy)}</td>
-        <td class="${classeResultado(yoc)}">${formatarPercentual(yoc)}</td>
+        <td class="${classeResultado(yoc)}">${investido>0?formatarPercentual(yoc):"—"}</td>
         <td>${formatarMoeda(rendaMensal, ativo.m)}</td>
         <td>${formatarMoeda(rendaAnual, ativo.m)}</td>
       </tr>
@@ -1515,11 +1527,13 @@ function quantidadeNaData(ativo, dataReferencia) {
     .filter((mov) => mov.data && mov.data <= data && (mov.tipo === "compra" || mov.tipo === "venda"))
     .sort((a, b) => String(a.data).localeCompare(String(b.data)));
 
+  const ajuste=(ativo.ajustes||[]).filter(e=>e.data<=data).reduce((s,e)=>s+e.delta,0);
+  if (!movimentos.length && (ativo.movimentacoes||[]).some(m=>m.data&&m.tipo==="compra"))return 0;
   if (!movimentos.length) {
     return ativo.data && ativo.data <= data ? numeroSeguro(ativo.q) : 0;
   }
 
-  return Math.max(0, movimentos.reduce((qtd, mov) => {
+  return Math.max(0, ajuste + movimentos.reduce((qtd, mov) => {
     return mov.tipo === "venda"
       ? qtd - numeroSeguro(mov.q)
       : qtd + numeroSeguro(mov.q);
@@ -1545,19 +1559,21 @@ function unirProventos(anteriores, novos) {
 
 function linhasDividendos(lista, hoje) {
   const linhas = [];
-  for (const a of lista.filter(a => a.m === "BRL")) {
+  for (const a of lista) {
     const creditos = (a.movimentacoes || []).filter(m => m.tipo === "rendimento" && m.data && m.data <= hoje);
     const livres = new Set(creditos);
     const eventos = unirProventos([], a.dividendosImportados || []);
+    const saldoHistorico=(a.movimentacoes||[]).filter(m=>m.data&&m.data<=hoje).reduce((s,m)=>s+(m.tipo==="compra"?m.q:m.tipo==="venda"?-m.q:0),0)+(a.ajustes||[]).filter(e=>e.data<=hoje).reduce((s,e)=>s+e.delta,0);
+    const divergente=Math.abs(saldoHistorico-a.q)>1e-6;
     for (const e of eventos) {
       const chave = chaveProvento(e);
       const mov = creditos.find(m => m.proventoId === chave && m.data === e.paymentDate);
       const qtd = e.lastDatePrior ? quantidadeNaData(a, e.lastDatePrior) : null;
       if (qtd === 0 && !mov) continue;
       if (mov) livres.delete(mov);
-      const estado = mov ? "Recebido" : !e.paymentDate || qtd === null ? "Revisar" :
+      const estado = mov ? "Recebido" : divergente || !e.paymentDate || qtd === null ? "Revisar" :
         e.paymentDate > hoje ? "Previsto" : "A conferir";
-      linhas.push({a,e,qtd,chave,mov,estado,data:e.paymentDate,estimado:qtd === null ? null : qtd * e.rate});
+      linhas.push({a,e,qtd,chave,mov,estado,data:e.paymentDate,estimado:qtd === null || divergente ? null : qtd * e.rate});
     }
     for (const m of livres) linhas.push({a,mov:m,estado:"Lançado",data:m.data});
   }
@@ -1586,20 +1602,23 @@ function renderizarDividendosReais() {
   if (!tabelaDividendosReais) return;
   const hoje = diaBrasil();
   const ano = hoje.slice(0,4);
-  const linhas = linhasDividendos(ativos, hoje);
-  const filtro = document.getElementById("filtroProvento").value;
+  const moeda=campoWM("moedaAgenda").value||"BRL";
+  const carteiraMoeda=ativos.filter(a=>a.m===moeda);
+  const linhas = linhasDividendos(carteiraMoeda, hoje);
+  const revisar=carteiraMoeda.filter(a=>Math.abs(Patrimonio.saldo(a,hoje)-a.q)>1e-6);
+  campoWM("revisarSaldo").textContent=revisar.length?"Posições com histórico divergente: "+revisar.map(a=>a.t).join(", ")+". Confira os eventos antes de usar as estimativas.":"";
+
   const busca = document.getElementById("tickerProvento").value.trim().toUpperCase();
-  const visiveis = linhas.filter(l => l.a.t.toUpperCase().includes(busca) &&
-    (!filtro || (filtro === "creditos" ? !!l.mov : filtro === l.estado)));
+  const visiveis = calendarioWM(linhas,hoje,moeda,busca);
   const soma = desde => linhas.reduce((s,l) => s + (l.mov && l.data >= desde ? Math.round(l.mov.preco*100) : 0),0)/100;
   const inicio = new Date(hoje+"T12:00:00Z");
   inicio.setUTCMonth(inicio.getUTCMonth()-11,1);
-  const reais = v => formatarMoeda(v,"BRL");
+  const reais = v => formatarMoeda(v,moeda);
   document.getElementById("anoProvento").textContent = "Recebido em "+ano;
   dividendosAnoAtual.textContent = reais(soma(ano+"-01-01"));
   dividendos12Meses.textContent = reais(soma(inicio.toISOString().slice(0,10)));
   dividendosTotal.textContent = reais(soma(""));
-  dividendosTotalDetalhe.textContent = linhas.filter(l=>l.mov).length+" créditos em reais";
+  dividendosTotalDetalhe.textContent = linhas.filter(l=>l.mov).length+" créditos · "+moeda;
   dividendosVazios.hidden = !!visiveis.length;
   dividendosVazios.querySelector("strong").textContent = linhas.length ? "Sem resultados para os filtros" : "Nenhum provento para exibir";
   document.getElementById("pendenciasProvento").textContent = linhas.filter(l=>l.estado==="A conferir").length+" a conferir · "+
@@ -1624,9 +1643,9 @@ function abrirConferencia(linha) {
   const select = form.elements.vinculo;
   const aviso = form.querySelector("output");
   aviso.textContent = "";
-  form.querySelector("p").textContent = a.t+" · "+e.label+" · "+formatarData(data)+" · Estimativa "+formatarMoeda(estimado,"BRL");
+  form.querySelector("p").textContent = a.t+" · "+e.label+" · "+formatarData(data)+" · Estimativa "+formatarMoeda(estimado,a.m);
   const candidatos = a.movimentacoes.filter(m=>m.tipo==="rendimento" && m.data===data && !m.proventoId);
-  select.replaceChildren(...candidatos.map(m=>new Option("Vincular "+formatarMoeda(m.preco,"BRL")+" "+m.observacao,m.id)),
+  select.replaceChildren(...candidatos.map(m=>new Option("Vincular "+formatarMoeda(m.preco,a.m)+" "+m.observacao,m.id)),
     new Option("Registrar novo crédito",""));
   campo.value = "";
   select.onchange = () => { campo.disabled = !!select.value; };
@@ -1662,9 +1681,9 @@ function indicadores12(a, hoje = diaBrasil()) {
   const base = a.baseProventos;
   let unitario = null;
   let fonte = "Sem dados de proventos";
-  if (elegivelB3(a) && base && Number.isFinite(base.valor) && base.valor >= 0 && base.simbolo === (a.tickerMercado || a.t)) {
+  if ((elegivelB3(a)||a.m==="USD") && base && Number.isFinite(base.valor) && base.valor >= 0 && base.simbolo === (a.tickerMercado || a.t)) {
     unitario = base.valor;
-    fonte = "Dados B3 · 12 meses · consulta de "+formatarData(base.data);
+    fonte = (a.m==="USD"?"Yahoo Finance · data ex":"Dados B3")+" · 12 meses · consulta de "+formatarData(base.data);
   } else if (elegivelB3(a)) {
     const inicio = new Date(hoje+"T12:00:00Z");
     inicio.setUTCFullYear(inicio.getUTCFullYear()-1);
@@ -1699,7 +1718,7 @@ const tentativasProvento = new Set();
 function sincronizarAtivo(a) {
   if (consultasProvento.has(a)) return consultasProvento.get(a);
   const simbolo = a.tickerMercado || a.t;
-  const tarefa = buscarDividendosDadosB3(a).then(dados=>{
+  const tarefa = (a.m==="USD"?proventosUSD(a):buscarDividendosDadosB3(a)).then(dados=>{
     if (!ativos.includes(a) || simbolo !== (a.tickerMercado || a.t)) throw Error("O ativo mudou durante a consulta.");
     const novos = dados.dividends.map(e=>({
       symbol:simbolo, label:String(e.label || "DIVIDENDO").toUpperCase(), rate:numeroSeguro(e.rate),
@@ -1708,8 +1727,15 @@ function sincronizarAtivo(a) {
     })).filter(e=>e.rate>0 && (e.paymentDate || e.lastDatePrior));
     const anteriores = a.dividendosImportados || [];
     // Na migração, substitui entradas antigas sem número de parcela.
-    const originais = anteriores.filter(e=>e.parcela || !novos.some(n=>n.parcela && chaveProvento({...n,parcela:""})===chaveProvento(e)));
+    const originais = anteriores.filter(e=>{
+      if(e.parcela)return true;
+      const par=novos.find(n=>n.parcela && chaveProvento({...n,parcela:""})===chaveProvento(e));
+      if(!par)return true;
+      for(const m of a.movimentacoes||[])if(m.proventoId===chaveProvento(e))m.proventoId=chaveProvento(par);
+      return false;
+    });
     a.dividendosImportados = unirProventos(originais,novos);
+    if (a.m==="USD" && dados.porUnidade12m===null) a.baseProventos=null;
     if (Number.isFinite(dados.porUnidade12m) && dados.porUnidade12m >= 0) {
       a.baseProventos = {simbolo,valor:dados.porUnidade12m,data:diaBrasil()};
     }
@@ -1722,16 +1748,16 @@ function sincronizarAtivo(a) {
 async function consultarNoPainel(a, forcar=false) {
   const botao = document.getElementById("consultarAtivo");
   const status = document.getElementById("estadoAtivo");
-  botao.hidden = !elegivelB3(a);
+  botao.hidden = !elegivelB3(a)&&a.m!=="USD";
   botao.onclick = () => consultarNoPainel(a,true);
   status.textContent = "";
   botao.disabled = false;
-  if (!elegivelB3(a)) return;
+  if (!elegivelB3(a)&&a.m!=="USD") return;
   const chave = JSON.stringify([a.id,a.tickerMercado || a.t,diaBrasil()]);
   if (!forcar && (a.baseProventos?.data===diaBrasil() || tentativasProvento.has(chave)) && !consultasProvento.has(a)) return;
   tentativasProvento.add(chave);
   botao.disabled = true;
-  status.textContent = "Consultando Dados B3…";
+  status.textContent = "Consultando proventos…";
   try {
     await sincronizarAtivo(a);
     atualizar();
@@ -1767,28 +1793,31 @@ async function buscarDividendosDadosB3(ativo) {
 }
 
 async function atualizarDividendosAutomaticos() {
-  const elegiveis = ativos.filter(elegivelB3);
+  if(btnAtualizarDividendos.disabled)return;
+  const elegiveis = ativos.filter(a=>a.q>0&&(elegivelB3(a)||a.m==="USD")).sort((a,b)=>a.m.localeCompare(b.m));
   if (!elegiveis.length) {
-    mostrarToast("Não há ações ou FIIs brasileiros com ticker completo para consultar.", "error");
+    mostrarToast("Não há ativos elegíveis para consultar.", "error");
     return;
   }
 
   btnAtualizarDividendos.disabled = true;
   dividendsStatus.classList.remove("is-error");
   dividendsStatusTitle.textContent = "Consultando dividendos...";
-  dividendsStatusText.textContent = `Dados B3: verificando ${elegiveis.length} ativo(s) brasileiro(s).`;
+  dividendsStatusText.textContent = `Verificando ${elegiveis.length} ativos. No exterior, a consulta atualiza o DY pela data ex.`;
 
   let atualizados = 0;
   let eventosImportados = 0;
   const erros = [];
 
+  let suspenderB3=false;
   for (const ativo of elegiveis) {
+    if(suspenderB3 && elegivelB3(ativo))continue;
     try {
       eventosImportados += await sincronizarAtivo(ativo);
       atualizados += 1;
     } catch (erro) {
       erros.push(`${ativo.t}: ${erro.message}`);
-      if (erro.status === 401 || erro.status === 403 || erro.status === 429) break;
+      if (elegivelB3(ativo)&&[401,403,429].includes(erro.status))suspenderB3=true;
     }
   }
 
@@ -1811,7 +1840,7 @@ async function atualizarDividendosAutomaticos() {
     }
   } else {
     dividendsStatusTitle.textContent = `${eventosImportados} provento(s) importado(s)`;
-    dividendsStatusText.textContent = `${atualizados} ativo(s) consultado(s) no Dados B3. Confira os créditos com o extrato. Os totais incluem apenas lançamentos em reais.`;
+    dividendsStatusText.textContent = `${atualizados} ativos consultados. Exterior por data ex para DY. Confira os créditos no extrato.`;
   }
 }
 
@@ -2022,7 +2051,7 @@ function abrirView(nomeView) {
 
   if (dividendosAtiva) {
     tituloPagina.textContent = "Dividendos";
-    subtituloPagina.textContent = "Ações e FIIs · valores em reais";
+    subtituloPagina.textContent = "Créditos, calendário e eventos";
     renderizarDividendosReais();
   } else if (rendaAtiva) {
     tituloPagina.textContent = "Renda Passiva";
@@ -2295,6 +2324,7 @@ function carregarStatusCotacoes() {
 async function atualizarCotacoes() {
   if (!btnAtualizarCotacoes || btnAtualizarCotacoes.disabled) return;
 
+  atualizarFX();
   const ativosB3 = ativosElegiveisBrapi();
   const ativosInternacionais = ativosElegiveisFinnhub();
   if (!ativosB3.length && !ativosInternacionais.length) {
@@ -2316,6 +2346,7 @@ async function atualizarCotacoes() {
   quotesStatusText.textContent = `Consultando ${ativosB3.length} ativo(s) da B3 e ${ativosInternacionais.length} ativo(s) internacional(is)...`;
   quotesStatusTime.textContent = "Em andamento";
 
+  for(const a of [...ativosB3,...ativosInternacionais])a.cotPendente=true;
   let atualizadosB3 = 0;
   let atualizadosInternacionais = 0;
   const falhas = [];
@@ -2333,7 +2364,7 @@ async function atualizarCotacoes() {
             if (escolhidoCotacao && Number.isFinite(escolhidoCotacao.price) && escolhidoCotacao.price > 0) {
               ativo.tickerMercado = escolhido;
               ativo.t = escolhido;
-              ativo.cot = escolhidoCotacao.price;
+              ativo.cotPendente=false; ativo.cot = escolhidoCotacao.price;
               atualizadosB3 += 1;
             } else {
               naoEncontrados.push(escolhido);
@@ -2342,7 +2373,7 @@ async function atualizarCotacoes() {
             ambiguos.push(`${ativo.t} → ${cotacaoB3.candidates.join(" / ")}`);
           }
         } else if (cotacaoB3 && Number.isFinite(cotacaoB3.price) && cotacaoB3.price > 0) {
-          ativo.cot = cotacaoB3.price;
+          ativo.cotPendente=false; ativo.cot = cotacaoB3.price;
           ativo.tickerMercado = cotacaoB3.symbol;
           atualizadosB3 += 1;
         } else {
@@ -2359,20 +2390,22 @@ async function atualizarCotacoes() {
   if (ativosInternacionais.length) {
     for (const ativo of ativosInternacionais) {
       try {
-        const dados = await buscarCotacaoFinnhubAtivo(ativo);
+        const ric=Patrimonio.lse(ativo);
+        const dados = ric?{price:(await mercadoWM("lse",ric)).valor}:await buscarCotacaoFinnhubAtivo(ativo);
         const novoPreco = numeroSeguro(dados?.price ?? dados?.c, NaN);
         if (Number.isFinite(novoPreco) && novoPreco > 0) {
-          ativo.cot = novoPreco;
+          ativo.cotPendente=false; ativo.cot = novoPreco;
           atualizadosInternacionais += 1;
         } else naoEncontrados.push(ativo.t);
       } catch (erro) {
         console.error(`Falha na Finnhub para ${ativo.t}:`, erro);
         const detalhe = erro?.code === "FINNHUB_TOKEN_MISSING" ? "FINNHUB_TOKEN não configurado" : `Finnhub: ${erro?.message || "falha na consulta"}`;
-        falhas.push(ativo.t + " · " + detalhe);
+        falhas.push(ativo.t + " · " + (Patrimonio.lse(ativo)?"Londres sem preço em USD":detalhe));
       }
     }
   }
 
+  apresentarTotal();
   const totalAtualizados = atualizadosB3 + atualizadosInternacionais;
   if (totalAtualizados > 0) {
     const agora = new Date().toISOString();
@@ -2618,7 +2651,7 @@ formMovimentacao.addEventListener("submit", (evento) => {
   }
 
   if (tipo === "venda" && qtd > numeroSeguro(ativo.q)) {
-    mostrarToast(`A venda excede a posição atual de ${ativo.q.toLocaleString("pt-BR")} ${ativo.t}.`, "error");
+    mostrarToast(`A venda excede a posição atual de ${ativo.q.toLocaleString("pt-BR",{maximumFractionDigits:8})} ${ativo.t}.`, "error");
     return;
   }
 
@@ -2744,6 +2777,8 @@ formAtivo.addEventListener("submit", async (evento) => {
         tickerMercado: dadosBase.tickerMercado || atual.tickerMercado || "",
         cot: dadosBase.cot > 0 ? dadosBase.cot : atual.cot,
         movimentacoes: [...(atual.movimentacoes || [])],
+        ajustes: atual.t===dadosBase.t?atual.ajustes:[],
+        cotPendente: atual.cotPendente && dadosBase.cot===atual.cot,
         baseProventos: atual.t === dadosBase.t ? atual.baseProventos : null,
         dividendosImportados: atual.t === dadosBase.t ? [...(atual.dividendosImportados || [])] : []
       };
@@ -2819,6 +2854,159 @@ modalImportacao.addEventListener("close", () => {
   dadosImportacaoPendentes = null;
 });
 
+const campoWM=id=>document.getElementById(id);
+const dinheiroWM=(v,m="BRL")=>v==null?"—":formatarMoeda(v,m);
+const paletaWM=["#27aa82","#e5b54a","#6097d2","#a18cd5","#de8061","#65c3c8","#98ae66"];
+let cambioWM=null, falhaFX=false, mesWM="", pedindoFX;
+try{cambioWM=JSON.parse(localStorage.getItem("planner-usdbrl-v1"))}catch{}
+function apresentarTotal(){
+  const fx=cambioWM?.valor;
+  const r=Patrimonio.consolidar(ativos,fx);
+  const parcial=r.sem.length>0||r.total==null||r.antigas.length>0||falhaFX;
+  campoWM("rotuloTotal").textContent=parcial?"Patrimônio parcial em reais":"Patrimônio total de mercado";
+  campoWM("totalGlobal").textContent=dinheiroWM(r.total);
+  campoWM("valorBR").textContent=dinheiroWM(r.br);
+  campoWM("valorUS").textContent=dinheiroWM(r.usd,"USD");
+  campoWM("valorConvertido").textContent=fx?dinheiroWM(r.usd*fx):"Aguardando câmbio";
+  campoWM("fxBotao").textContent=fx?"↻ US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" · "+formatarData(cambioWM.data)+" · "+cambioWM.fonte:"↻ Consultar dólar";
+  campoWM("alertaGlobal").textContent=[
+    falhaFX?(fx?"Câmbio salvo. Falha ao atualizar.":"Câmbio indisponível."):"",
+    r.sem.length?"Sem preço: "+r.sem.join(", "):"",
+    r.antigas.length?"Último preço salvo: "+r.antigas.join(", "):"",
+    r.semPM.length?"Preço médio pendente: "+r.semPM.join(", "):""
+  ].filter(Boolean).join(" • ");
+  campoWM("barraGlobal").innerHTML=r.grupos.map((g,i)=>`<span style="background:${paletaWM[i]};width:${100*g.peso}%"></span>`).join("");
+  campoWM("gruposGlobal").innerHTML=r.grupos.map((g,i)=>`<div><i style="background:${paletaWM[i]}"></i>${g.nome}<b>${g.peso==null?"—":formatarPercentual(100*g.peso)}</b>${dinheiroWM(g.convertido)}${g.moeda==="USD"?" · "+dinheiroWM(g.valor,"USD"):""}</div>`).join("");
+  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. ETFs irlandeses em dólar estão em Europa. Não inclui reservas fora da carteira.";
+}
+async function mercadoWM(tipo,symbol=""){
+  const r=await fetch("/.netlify/functions/mercado?"+new URLSearchParams({tipo,symbol}),{signal:AbortSignal.timeout(17000)});
+  if(!r.ok)throw Error("Sem dados de mercado");
+  const d=await r.json();
+  if(!(d.valor>0)||!Number.isFinite(d.valor)||!validarData(d.data)||d.moeda!==(["fx","br"].includes(tipo)?"BRL":"USD"))throw Error("Preço ou moeda inválida");
+  return d;
+}
+function atualizarFX(){
+  if(pedindoFX)return pedindoFX;
+  campoWM("fxBotao").disabled=true;
+  pedindoFX=mercadoWM("fx").then(({valor,data,fonte})=>{
+    cambioWM={valor,data,fonte};falhaFX=false;
+    localStorage.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
+  }).catch(()=>{falhaFX=true}).finally(()=>{
+    pedindoFX=null;campoWM("fxBotao").disabled=false;apresentarTotal();atualizarRendaPassiva();
+  });
+  return pedindoFX;
+}
+campoWM("fxBotao").onclick=atualizarFX;
+
+function selecionarWM(id,valores,padrao){
+  const campo=campoWM(id),anterior=campo.value;
+  campo.replaceChildren(...valores.map(([v,l])=>new Option(l,v)));
+  campo.value=valores.some(([v])=>v===anterior)?anterior:padrao;
+  return campo.value;
+}
+function calendarioWM(linhas,hoje,moeda,busca){
+  const anoAtual=hoje.slice(0,4);
+  const anos=[...new Set([anoAtual,...linhas.map(l=>l.data?.slice(0,4)).filter(Boolean)])].sort().reverse();
+  const ano=selecionarWM("anoAgenda",anos.map(y=>[y,y]),anoAtual);
+  const cat=campoWM("categoriaAgenda").value;
+  const rotulo=l=>l.e?.label||"Lançamento";
+  const tipo=selecionarWM("tipoAgenda",[["","Todos os tipos"],...[...new Set(linhas.map(rotulo))].sort().map(t=>[t,t])],"");
+  const grupo=linhas.filter(l=>(!cat||l.a.c===cat)&&(!tipo||rotulo(l)===tipo)&&l.a.t.toUpperCase().includes(busca));
+  const serie=Patrimonio.meses(grupo,ano);
+  const cores=["#28a880","#e6b14b","#629ada"],chaves=["confirmado","pendente","previsto"];
+  const total=m=>m.confirmado+m.pendente+m.previsto;
+  const max=Math.max(1,...serie.map(total));
+  const fmt=v=>dinheiroWM(v,moeda);
+  const nomes=["Registrado","A conferir","Previsto"],meses="Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ");
+  campoWM("legendaAgenda").innerHTML=chaves.map((k,i)=>`<span><i style="background:${cores[i]}"></i>${nomes[i]} · <strong>${fmt(serie.reduce((s,m)=>s+m[k],0))}</strong></span>`).join("");
+  campoWM("serieAgenda").innerHTML=serie.map((m,i)=>{
+    const id=String(i+1).padStart(2,"0");
+    const dica=chaves.map((k,j)=>nomes[j]+" "+fmt(m[k])).join(" · ");
+    return `<button type="button" data-mes="${id}" aria-pressed="${mesWM===id}" title="${dica}">${total(m)?total(m).toLocaleString("pt-BR",{maximumFractionDigits:0}):"—"}<b>${chaves.map((k,j)=>`<i style="height:${100*m[k]/max}%;background:${cores[j]}"></i>`).join("")}</b>${meses[i]}</button>`;
+  }).join("");
+  campoWM("notaAgenda").textContent="Clique em um mês para filtrar a tabela. Valores a conferir e previstos são estimativas. "+(moeda==="USD"?"Créditos em dólar usam os lançamentos de Movimentações.":"Eventos sem data ou com saldo divergente ficam em Revisar e não entram nas estimativas.")+" "+(mesWM?"Filtro: "+mesWM+"/"+ano:"");
+  const agenda=grupo.filter(l=>l.estado==="Previsto").sort((a,b)=>a.data.localeCompare(b.data));
+  campoWM("agenda").innerHTML=agenda.length?agenda.slice(0,6).map(l=>`<div>${formatarData(l.data)} · ${escaparHtml(l.a.t)}<br>${escaparHtml(rotulo(l))} · <strong>${fmt(l.estimado)}</strong></div>`).join(""):"Sem pagamentos futuros com data e posição confirmadas.";
+  const filtro=campoWM("filtroProvento").value;
+  return grupo.filter(l=>(!l.data?!mesWM:l.data.startsWith(ano+(mesWM?"-"+mesWM:"")))&&(!filtro||(filtro==="creditos"?l.mov:filtro===l.estado)));
+}
+for(const id of ["moedaAgenda","anoAgenda","tipoAgenda","categoriaAgenda","filtroProvento"])campoWM(id).onchange=()=>{
+  if(id==="moedaAgenda"){campoWM("categoriaAgenda").value="";campoWM("tipoAgenda").value=""}
+  mesWM="";renderizarDividendosReais();
+};
+campoWM("serieAgenda").onclick=ev=>{
+  const m=ev.target.closest("[data-mes]")?.dataset.mes;
+  if(m){mesWM=m===mesWM?"":m;renderizarDividendosReais()}
+};
+campoWM("limparMes").onclick=()=>{mesWM="";renderizarDividendosReais()};
+function papelWM(){return ativos.find(a=>a.id===campoWM("papelEvento").value)}
+function listaAjustes(){
+  const anterior=campoWM("papelEvento").value;
+  selecionarWM("papelEvento",[["","Escolha um ativo"],...ativos.map(a=>[a.id,a.t]).sort((a,b)=>a[1].localeCompare(b[1]))],"");
+  if(anterior!==campoWM("papelEvento").value)limparAjuste();
+}
+function limparAjuste(){
+  const a=papelWM();
+  campoWM("eventoForm").reset();
+  campoWM("classeEvento").onchange();
+  campoWM("sugestoesEvento").textContent="";
+  campoWM("erroEvento").textContent="";
+  campoWM("historicoEvento").textContent=a?"Carteira: "+a.q+" · Histórico: "+Number(Patrimonio.saldo(a,diaBrasil()).toFixed(8))+" · "+(a.ajustes||[]).map(e=>e.tipo+" "+formatarData(e.data)+" ("+e.delta+")").join(" · "):"";
+  campoWM("pmEvento").value=a?.p||"";
+}
+campoWM("papelEvento").onchange=limparAjuste;
+campoWM("classeEvento").onchange=()=>{
+  const bonus=campoWM("classeEvento").value==="Bonificação";
+  campoWM("campoBonus").hidden=!bonus;
+  campoWM("campoAntes").hidden=campoWM("campoDepois").hidden=bonus;
+};
+campoWM("buscarEvento").onclick=async()=>{
+  const a=papelWM(),destino=campoWM("sugestoesEvento");
+  if(!a)return;
+  destino.textContent="Consultando…";
+  try{
+    const d=await mercadoWM(a.m==="BRL"?"br":Patrimonio.lse(a)?"lse":"us",Patrimonio.lse(a)||a.tickerMercado||a.t);
+    if(a!==papelWM())return;
+    destino.textContent=d.eventos.length?"Sugestões da fonte. Verifique a data no extrato. ":"Nenhum ajuste retornado pela fonte.";
+    for(const e of d.eventos){
+      const b=document.createElement("button");b.type="button";
+      b.textContent=formatarData(e.data)+" · "+e.antes+" → "+e.depois;
+      b.onclick=()=>{
+        campoWM("diaEvento").value=e.data;
+        campoWM("classeEvento").value=e.depois>e.antes?"Desdobramento":"Grupamento";
+        campoWM("classeEvento").onchange();
+        campoWM("antesEvento").value=e.antes;campoWM("depoisEvento").value=e.depois;
+      };
+      destino.append(b);
+    }
+  }catch{destino.textContent="Fonte indisponível. Confira o extrato para incluir manualmente."}
+};
+campoWM("eventoForm").onsubmit=ev=>{
+  ev.preventDefault();
+  const a=papelWM();if(!a)return;
+  try{
+    const tipo=campoWM("classeEvento").value,antes=campoWM("antesEvento").valueAsNumber,depois=campoWM("depoisEvento").valueAsNumber;
+    if((tipo==="Desdobramento"&&depois<=antes)||(tipo==="Grupamento"&&depois>=antes))throw Error("Confira a proporção do evento.");
+    const novo=Patrimonio.ajuste(a,{tipo,antes,depois,data:campoWM("diaEvento").value,modo:campoWM("modoEvento").value,bonus:campoWM("bonusEvento").valueAsNumber,pm:campoWM("pmEvento").valueAsNumber},diaBrasil());
+    if(!confirm(a.t+" · "+tipo+"\nQuantidade: "+a.q+" → "+novo.q+"\nPreço médio: "+dinheiroWM(novo.p,a.m)+"\nHistórico após o ajuste: "+Patrimonio.saldo(novo,diaBrasil()).toFixed(6)+"\nAplicar?"))return;
+    localStorage.setItem("planner-antes-evento",JSON.stringify(ativos));
+    const indice=ativos.indexOf(a);
+    ativos[indice]=novo;
+    try {salvarLocalmente()}catch(err){ativos[indice]=a;throw err}
+    atualizar();limparAjuste();
+  }catch(e){campoWM("erroEvento").textContent=e.message}
+};
+
+async function proventosUSD(a){
+  const ric=Patrimonio.lse(a);
+  const d=await mercadoWM(ric?"lse":"us",ric||a.t);
+  const hoje=diaBrasil(),inicio=new Date(hoje+"T12:00:00Z");
+  inicio.setUTCFullYear(inicio.getUTCFullYear()-1);
+  const de=inicio.toISOString().slice(0,10);
+  const eventos=d.distribuicoes.filter(e=>e.ex>de&&e.ex<=hoje);
+  return {dividends:[],porUnidade12m:eventos.length?eventos.reduce((s,e)=>s+e.valor,0):null};
+}
 inicializarTema();
 carregarStatusCotacoes();
 atualizar();
@@ -2830,3 +3018,17 @@ abrirView(
       : "dashboard"
 );
 iniciarAtualizacaoAutomaticaCotacoes();
+
+atualizarFX();
+// As cotações já chamam o câmbio a cada 15 min. Uma consulta diária de proventos
+// por conjunto de ativos evita repetir a carga ao alternar de tela.
+function sincronizarDia(){
+  if(document.hidden||!ativos.length||btnAtualizarDividendos.disabled)return;
+  const chave="planner-proventos-dia";
+  const assinatura=diaBrasil()+"|"+ativos.map(a=>a.t+":"+a.m).sort().join(",");
+  if(localStorage.getItem(chave)===assinatura)return;
+  localStorage.setItem(chave,assinatura);
+  atualizarDividendosAutomaticos();
+}
+window.setTimeout(sincronizarDia,3000);
+window.setInterval(sincronizarDia,900000);

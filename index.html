@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.17 RC</title>
+  <title>Planner Financeiro · v1.9.18 RC</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,7 +32,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.17 RC · Dividendos via Dados B3</span>
+        <span>Versão 1.9.18 RC · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -53,10 +53,22 @@
       </header>
 
       <div class="app-view active" id="viewDashboard">
+      <section class="consolidado">
+        <div class="montante"><small id="rotuloTotal">Patrimônio consolidado</small><h2 id="totalGlobal">—</h2>
+          <button type="button" id="fxBotao" title="Consultar dólar novamente">↻ Consultar dólar</button>
+          <div id="alertaGlobal" role="status"></div>
+        </div>
+        <div class="paises"><div><small>Brasil</small><strong id="valorBR"></strong></div>
+          <div><small>Exterior em dólar</small><strong id="valorUS"></strong><span id="valorConvertido"></span></div></div>
+      </section>
+      <section class="panel divisao"><h3>Participação no patrimônio</h3>
+        <div id="barraGlobal"></div><div id="gruposGlobal"></div>
+        <small id="notaGlobal"></small>
+      </section>
       <div class="summary-toolbar" aria-label="Moeda do resumo">
         <div>
-          <strong>Resumo da carteira</strong>
-          <small>Escolha uma moeda para evitar informações duplicadas nos cartões.</small>
+          <strong>Resultado por moeda</strong>
+          <small>A seleção abaixo não altera o patrimônio consolidado.</small>
         </div>
         <div class="currency-toggle" role="group" aria-label="Moeda exibida no resumo">
           <button type="button" class="summary-currency-button active" data-summary-currency="BRL">R$ Real</button>
@@ -280,7 +292,7 @@
 
             <div class="projection-chart" id="graficoProjecao"></div>
             <p class="calculation-note">
-              Projeção baseada no Dividend Yield anual informado em cada ativo. Não representa garantia de pagamento.
+              Projeção baseada no histórico de 12 meses ou no DY manual. Não representa garantia de pagamento.
             </p>
           </article>
 
@@ -389,7 +401,7 @@
 
           <div class="dividends-status" id="dividendsStatus" aria-live="polite">
             <strong id="dividendsStatusTitle">Sincronização de proventos</strong>
-            <span id="dividendsStatusText">Atualize os eventos e confira os pagamentos. Os filtros afetam apenas a tabela.</span>
+            <span id="dividendsStatusText">Os cartões mostram créditos registrados na moeda escolhida. Use os filtros para explorar a evolução e a tabela.</span>
           </div>
 
           <section class="passive-summary dividends-summary" aria-label="Resumo de dividendos recebidos">
@@ -410,20 +422,47 @@
             </article>
           </section>
 
+          <section class="boxAgenda"><p id="revisarSaldo" role="status"></p>
+            <div class="provento-filtros"><h3>Renda por mês</h3>
+              <select id="moedaAgenda" aria-label="Moeda dos proventos"><option value="BRL">Brasil · R$</option><option value="USD">Exterior · US$</option></select>
+              <select id="anoAgenda" aria-label="Ano dos proventos"></select>
+              <select id="categoriaAgenda" aria-label="Categoria dos proventos"><option value="">Todas as classes</option><option>Ação</option><option>FII</option><option>Stock</option><option>REIT</option><option>ETF Internacional</option></select>
+              <select id="tipoAgenda" aria-label="Tipo de provento"></select>
+            </div>
+            <div id="legendaAgenda"></div><div id="serieAgenda"></div>
+            <small id="notaAgenda"></small>
+            <h3>Próximos pagamentos</h3><div id="agenda"></div>
+          </section>
+          <details class="boxAgenda"><summary>Bonificações, desdobramentos e grupamentos</summary>
+            <p>Confira a data de efeito e o crédito no extrato. Se o saldo importado já inclui o evento, ajuste somente o histórico. A consulta sugere desdobramentos e grupamentos. Bonificações exigem o crédito efetivo.</p>
+            <div class="provento-filtros"><select id="papelEvento" aria-label="Ativo do evento"></select><button type="button" id="buscarEvento">Consultar eventos</button></div>
+            <div id="sugestoesEvento"></div>
+            <form id="eventoForm" class="provento-filtros">
+              <label>Data de efeito<input id="diaEvento" type="date" required></label>
+              <label>Evento<select id="classeEvento"><option>Bonificação</option><option>Desdobramento</option><option>Grupamento</option></select></label>
+              <label id="campoBonus">Unidades creditadas<input type="number" id="bonusEvento" min="0" step="any"></label>
+              <label id="campoAntes" hidden>De<input type="number" id="antesEvento" min="0" step="any"></label>
+              <label id="campoDepois" hidden>Para<input type="number" id="depoisEvento" min="0" step="any"></label>
+              <label>Posição atual<select id="modoEvento"><option value="incluido">Já inclui o evento</option><option value="somar">Aplicar também ao saldo</option></select></label>
+              <label>Preço médio atual após ajuste<input type="number" id="pmEvento" min="0" step="any" required></label>
+              <button>Revisar ajuste</button>
+            </form>
+            <div id="historicoEvento"></div><output id="erroEvento"></output>
+          </details>
           <div class="provento-filtros">
             <input type="search" placeholder="Buscar ativo" aria-label="Buscar ativo nos proventos" id="tickerProvento">
             <select id="filtroProvento" aria-label="Situação do provento">
               <option value="">Todos os eventos</option><option>A conferir</option>
               <option value="creditos">Créditos registrados</option><option>Previsto</option><option>Revisar</option>
             </select>
-            <strong id="pendenciasProvento"></strong>
+            <button type="button" class="compact-button" id="limparMes">Todos os meses</button><strong id="pendenciasProvento"></strong>
           </div>
           <div class="table-wrapper compact-table-wrapper">
             <table class="passive-table">
               <thead>
                 <tr>
                   <th>Pagamento</th><th>Ativo / tipo</th><th>Data-com / qtd.</th>
-                  <th>R$ por unidade</th><th>Estimativa</th><th>Recebido</th><th>Situação</th>
+                  <th>Por unidade</th><th>Estimativa</th><th>Recebido</th><th>Situação</th>
                 </tr>
               </thead>
               <tbody id="tabelaDividendosReais"></tbody>
@@ -438,7 +477,7 @@
             <form>
               <h3 id="tituloConferencia">Conferir crédito</h3><p></p>
               <label>Movimentação<select name="vinculo"></select></label>
-              <label>Valor líquido do extrato (R$)<input type="number" name="liquido" required min="0.01" step="0.01" inputmode="decimal"></label>
+              <label>Valor líquido na moeda do ativo<input type="number" name="liquido" required min="0.01" step="0.01" inputmode="decimal"></label>
               <output role="alert"></output>
               <div class="dialog-actions"><button type="button" id="cancelarConferencia">Cancelar</button><button type="submit">Confirmar crédito</button></div>
             </form>
@@ -769,6 +808,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="patrimonio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
