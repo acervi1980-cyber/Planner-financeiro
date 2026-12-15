@@ -826,15 +826,15 @@ function abrirDrawerAtivo(id) {
   drawerCategoria.textContent = ativo.c;
   drawerTicker.textContent = ativo.t;
   drawerMoeda.textContent = descricaoMoeda(ativo.m);
-  drawerResultado.textContent = formatarMoeda(resultado, ativo.m);
+  drawerResultado.textContent = !(ativo.cot > 0) ? "—" : formatarMoeda(resultado, ativo.m);
   drawerResultado.className = classeResultado(resultado);
-  drawerRentabilidade.textContent = formatarPercentual(rentabilidade);
+  drawerRentabilidade.textContent = !(ativo.cot > 0) ? "—" : formatarPercentual(rentabilidade);
   drawerRentabilidade.className = classeResultado(rentabilidade);
   drawerQuantidade.textContent = ativo.q.toLocaleString("pt-BR");
   drawerPrecoMedio.textContent = formatarMoeda(ativo.p, ativo.m);
-  drawerCotacao.textContent = formatarMoeda(ativo.cot, ativo.m);
+  drawerCotacao.textContent = !(ativo.cot > 0) ? "—" : formatarMoeda(ativo.cot, ativo.m);
   drawerInvestido.textContent = formatarMoeda(investido, ativo.m);
-  drawerMercado.textContent = formatarMoeda(mercado, ativo.m);
+  drawerMercado.textContent = !(ativo.cot > 0) ? "—" : formatarMoeda(mercado, ativo.m);
   pintarIndicadores(ativo);
   consultarNoPainel(ativo);
   renderizarHistoricoDrawer(ativo);
@@ -894,10 +894,10 @@ function atualizar() {
       <td>${escaparHtml(ativo.c)}</td>
       <td>${ativo.q.toLocaleString("pt-BR")}</td>
       <td>${formatarMoeda(ativo.p, ativo.m)}</td>
-      <td>${formatarMoeda(ativo.cot, ativo.m)}</td>
-      <td>${formatarMoeda(mercado, ativo.m)}</td>
-      <td class="${classeResultado(resultado)}">${formatarMoeda(resultado, ativo.m)}</td>
-      <td class="${classeResultado(rentabilidade)}">${formatarPercentual(rentabilidade)}</td>
+      <td>${!(ativo.cot > 0) ? "Sem cotação" : formatarMoeda(ativo.cot, ativo.m)}</td>
+      <td>${!(ativo.cot > 0) ? "—" : formatarMoeda(mercado, ativo.m)}</td>
+      <td class="${classeResultado(resultado)}">${!(ativo.cot > 0) ? "—" : formatarMoeda(resultado, ativo.m)}</td>
+      <td class="${classeResultado(rentabilidade)}">${!(ativo.cot > 0) ? "—" : formatarPercentual(rentabilidade)}</td>
       <td>
         <button class="details-button" type="button" data-action="detalhes" data-id="${ativo.id}">
           Detalhes
@@ -911,21 +911,23 @@ function atualizar() {
   const possuiUSD = ativos.some((ativo) => ativo.m === "USD");
 
   const totalResumo = totais[moedaResumo];
+  const faltantes = ativos.filter(a=>a.m === moedaResumo && a.q>0 && !(a.cot>0)).map(a=>a.t);
+  const parcial = faltantes.length > 0;
   const ativosNaMoeda = ativos.filter((ativo) => ativo.m === moedaResumo).length;
   const nomeMoeda = moedaResumo === "USD" ? "Dólar" : "Real";
 
   valorInvestidoEl.textContent = formatarMoeda(totalResumo.investido, moedaResumo);
   valorMercadoEl.textContent = formatarMoeda(totalResumo.mercado, moedaResumo);
-  lucroPrejuizoEl.textContent = formatarMoeda(totalResumo.lucro, moedaResumo);
+  lucroPrejuizoEl.textContent = parcial ? "—" : formatarMoeda(totalResumo.lucro, moedaResumo);
 
-  const resultadoSinal = totalResumo.lucro;
+  const resultadoSinal = parcial ? 0 : totalResumo.lucro;
   lucroPrejuizoEl.className = classeResultado(resultadoSinal);
 
-  rentabilidadeCarteiraEl.textContent = formatarPercentual(totalResumo.rentabilidade);
+  rentabilidadeCarteiraEl.textContent = parcial ? "Cotação pendente" : formatarPercentual(totalResumo.rentabilidade);
   rentabilidadeCarteiraEl.className = `card-detail ${classeResultado(resultadoSinal)}`;
 
   detalheInvestidoEl.textContent = `${ativosNaMoeda} ${ativosNaMoeda === 1 ? "ativo" : "ativos"} em ${nomeMoeda}`;
-  detalheMercadoEl.textContent = `Patrimônio da carteira em ${nomeMoeda}`;
+  detalheMercadoEl.textContent = parcial ? "Parcial · sem cotação: "+faltantes.join(", ") : `Patrimônio da carteira em ${nomeMoeda}`;
 
   summaryCurrencyButtons.forEach((botao) => {
     const ativo = botao.dataset.summaryCurrency === moedaResumo;
@@ -984,7 +986,7 @@ function atualizarIndicadores(totais, possuiBRL, possuiUSD) {
   indicadorFavoritos.textContent = ativos.filter((ativo) => ativo.favorito).length.toLocaleString("pt-BR");
 
   const desempenhos = ativos
-    .filter((ativo) => numeroSeguro(ativo.p) > 0)
+    .filter((ativo) => numeroSeguro(ativo.p) > 0 && ativo.cot > 0 && ativo.q > 0)
     .map((ativo) => ({
       ticker: ativo.t,
       percentual: ((numeroSeguro(ativo.cot) - numeroSeguro(ativo.p)) / numeroSeguro(ativo.p)) * 100
@@ -2366,7 +2368,7 @@ async function atualizarCotacoes() {
       } catch (erro) {
         console.error(`Falha na Finnhub para ${ativo.t}:`, erro);
         const detalhe = erro?.code === "FINNHUB_TOKEN_MISSING" ? "FINNHUB_TOKEN não configurado" : `Finnhub: ${erro?.message || "falha na consulta"}`;
-        if (!falhas.includes(detalhe)) falhas.push(detalhe);
+        falhas.push(ativo.t + " · " + detalhe);
       }
     }
   }
@@ -2379,7 +2381,7 @@ async function atualizarCotacoes() {
     quotesStatusPanel.classList.remove("is-loading", "is-error");
     quotesStatusPanel.classList.add("is-success");
     quotesStatusIcon.textContent = "✓";
-    quotesStatusTitle.textContent = `${totalAtualizados} ${totalAtualizados === 1 ? "cotação atualizada" : "cotações atualizadas"}`;
+    quotesStatusTitle.textContent = `${totalAtualizados} de ${ativosB3.length + ativosInternacionais.length} ${totalAtualizados === 1 ? "cotação atualizada" : "cotações atualizadas"}`;
     const partes = [`Brasil: ${atualizadosB3}`, `Internacional: ${atualizadosInternacionais}`];
     if (naoEncontrados.length) partes.push(`sem cotação: ${naoEncontrados.join(", ")}`);
     if (ambiguos.length) partes.push(`escolha o ticker: ${ambiguos.join("; ")}`);
