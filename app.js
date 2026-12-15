@@ -177,6 +177,9 @@ const CORES_CATEGORIAS = [
   "#64748b"
 ];
 
+const CHAVE_ANTERIOR="planner-pre-1.9.18";
+let ultimaGravacao=null;
+let leituraSegura=true;
 let ativos = carregarAtivos();
 let ativoEmEdicaoId = null;
 let ativoParaExcluirId = null;
@@ -330,10 +333,14 @@ function migrarHistoricoInicial(lista) {
 
 function carregarAtivos() {
   try {
-    const dados = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    ultimaGravacao=localStorage.getItem(STORAGE_KEY);
+    const dados = JSON.parse(ultimaGravacao || "[]");
 
-    if (!Array.isArray(dados)) {
-      return [];
+    if (!Array.isArray(dados)||dados.some(a=>!a || !(a.t || a.ticker))) throw Error("Backup inválido");
+    if (dados.length && !localStorage.getItem(CHAVE_ANTERIOR)) {
+      const anterior=JSON.stringify({app:"Planner Financeiro",versao:4,exportadoEm:new Date().toISOString(),ativos:dados});
+      localStorage.setItem(CHAVE_ANTERIOR,anterior);
+      if(localStorage.getItem(CHAVE_ANTERIOR)!==anterior) throw Error("Falha na cópia de segurança");
     }
 
     const consolidados = consolidarAtivosDuplicados(
@@ -341,13 +348,13 @@ function carregarAtivos() {
     );
     const { migrados, houveMigracao } = migrarHistoricoInicial(consolidados);
 
-    if (houveMigracao) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrados));
-    }
+
 
     return migrados;
   } catch (erro) {
-    console.error("Não foi possível carregar a carteira:", erro);
+    leituraSegura=false;
+    window.alert("A carteira não pôde ser carregada ou copiada. A gravação foi bloqueada para preservar o original. Não limpe os dados do navegador.");
+    throw erro;
     return [];
   }
 }
@@ -413,7 +420,15 @@ function escaparHtml(valor) {
 }
 
 function salvarLocalmente() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(ativos));
+  if(!leituraSegura || localStorage.getItem(STORAGE_KEY)!==ultimaGravacao){
+    if(leituraSegura)window.alert("A carteira mudou em outra aba. Recarregue a página antes de editar.");
+    leituraSegura=false;
+    throw Error("Carteira alterada externamente");
+  }
+  const dados=JSON.stringify(ativos);
+  if(dados===ultimaGravacao)return;
+  localStorage.setItem(STORAGE_KEY,dados);
+  ultimaGravacao=dados;
 }
 
 function rotuloCategoriaCarteira(categoriaAtivo) {
@@ -1211,7 +1226,14 @@ function exportarBackup() {
     ativos
   };
 
-  const blob = new Blob([JSON.stringify(backup, null, 2)], {
+  baixarCarteira(JSON.stringify(backup,null,2),"planner-backup");
+}
+const btnAnterior=document.getElementById("backupAnterior");
+btnAnterior.hidden=!localStorage.getItem(CHAVE_ANTERIOR);
+btnAnterior.onclick=()=>baixarCarteira(localStorage.getItem(CHAVE_ANTERIOR),"planner-anterior");
+function baixarCarteira(conteudo,prefixo){
+  if(!conteudo)return;
+  const blob = new Blob([conteudo], {
     type: "application/json"
   });
   const url = URL.createObjectURL(blob);
@@ -1219,7 +1241,7 @@ function exportarBackup() {
   const data = new Date().toISOString().slice(0, 10);
 
   link.href = url;
-  link.download = `planner-backup-${data}.json`;
+  link.download = `${prefixo}-${data}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();
