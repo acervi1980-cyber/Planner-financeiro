@@ -51,3 +51,21 @@ test("B3 descarta respostas de outro símbolo e posições encerradas",async()=>
  assert.equal(api.ativosElegiveisBrapi().length,1);
  assert.equal(await api.buscarCotacaoBrapiAtivo(a),null);
 });
+const rel=readFileSync(new URL("../relatorio.js",import.meta.url),"utf8");
+const resumo=Function("Fiscal","Patrimonio",rel+";return resumoPeriodo")(Fiscal,P);
+test("trimestre usa custo histórico, separa créditos e afasta saldos em revisão",()=>{
+ const x={...a,m:"BRL",q:5,movimentacoes:[compra,venda,{tipo:"rendimento",data:"2023-01-03",preco:3}]};
+ const r=resumo([x,{...x,pendenciaSaldo:5}],"2023-01-02","2023-03-31","BRL");
+ assert.deepEqual(r,{entradas:0,saidas:450,creditos:3,recebimentos:1,custo:50,pendentes:0});
+});
+test("lista B3 rejeita preço inválido",async()=>{
+ const lista=Function("fetch","async "+fun("listaB3")+";return listaB3")(async()=>Response.json({stocks:[{stock:"TEST3",close:5},{stock:"SEM3",close:null}]}));
+ assert.deepEqual([...await lista()],[["TEST3",5]]);
+});
+const registrar=Function(rel+";return registrarMercado")();
+test("valor de mercado diário sem repetir nem preencher lacunas",()=>{
+ const ok={m:"BRL",q:5,cot:10},usd={m:"USD",q:10,cot:1,cotPendente:true};
+ const dia="2026-01-01",p=registrar([], [ok,usd],dia);
+ assert.deepEqual(registrar(p,[ok,usd],dia),[{moeda:"BRL",n:1,data:dia,valor:50}]);
+ assert.deepEqual(registrar(p,[ok,{...ok,cot:0}],"2026-01-02"),p);
+});

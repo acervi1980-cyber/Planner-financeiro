@@ -15,7 +15,7 @@ function painelIR(ativos, hoje, chave, abrir) {
     const r=Fiscal.anual(ativos,Number(ano.value),hoje,chave);
     const grupos=[
       ["Pendências do cadastro atual e do período",["Ativo","Moeda","Qtd. atual","Histórico atual","Diferença","Motivo"],r.pendencias],
-      ["Posições",["Ativo","Classe","Moeda","Qtd. "+data(r.anterior),"Custo anterior","Qtd. "+data(r.fim),"Custo final","Situação"],r.posicoes],
+      ["Posições",["Ativo","Classe","Moeda","Qtd. "+data(r.anterior),"Custo anterior","Qtd. "+data(r.fim),"Custo final","Situação","CNPJ ou ID"],r.posicoes],
       ["Compras e vendas",["Data","Ativo","Moeda","Corretora","Tipo","Quantidade","Preço unitário","Total da operação"],r.operacoes],
       ["Créditos por ativo",["Ativo","Moeda","Evento","Lançamentos","Total registrado"],r.totais],
       ["Proventos registrados",["Data","Ativo","Moeda","Corretora","Evento","Crédito registrado"],r.creditos]

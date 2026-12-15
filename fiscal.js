@@ -73,7 +73,7 @@ const Fiscal = (() => {
       if(problemas.length) pendencias.push([a.t,a.m,a.q,historico,arred(a.q-historico),problemas.join(" · ")]);
       if(!houve&&!ini.q&&!final.q&&!problemas.length) continue;
       const exibir = p=>problemas.length ? ["Revisar","Revisar"] : [p.q,arred(p.custo)];
-      posicoes.push([a.t,a.c,a.m,...exibir(ini),...exibir(final),problemas.length?"Revisar":"Conferir com informe"]);
+      posicoes.push([a.t,a.c,a.m,...exibir(ini),...exibir(final),problemas.length?"Revisar":"Conferir com informe",a.idFiscal||"Não informado"]);
     }
     const totais=new Map();
     for(const [,t,m,,tipo,valor] of creditos){

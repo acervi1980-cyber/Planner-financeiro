@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.20-rc1</title>
-  <link rel="stylesheet" href="style.css?v=1.9.20-rc1">
-<link rel="stylesheet" href="ir.css?v=1.9.20-rc1">
+  <title>Planner Financeiro · v1.9.20-rc2</title>
+  <link rel="stylesheet" href="style.css?v=1.9.20-rc2">
+<link rel="stylesheet" href="ir.css?v=1.9.20-rc2">
 </head>
 <body>
   <div class="layout">
@@ -27,12 +27,13 @@
         <a href="#renda-passiva" data-view="renda-passiva">Renda Passiva</a>
         <a href="#dividendos" data-view="dividendos">Dividendos</a>
         <a href="#movimentacoes" data-view="movimentacoes">Movimentações</a>
+        <a href="#demonstrativos" data-view="demonstrativos">Demonstrativos</a>
         <a href="#imposto-de-renda" data-view="imposto-de-renda">Imposto de Renda</a>
       </nav>
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.20-rc1 · Patrimônio e proventos</span>
+        <span>Versão 1.9.20-rc2 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -570,6 +571,10 @@
           </div>
         </section>
       </section>
+<section class="app-view panel" id="viewTri" hidden>
+ <div class="panel-header"><select id="periodoTri" aria-label="Trimestre"></select><select id="moedaTri" aria-label="Moeda"><option>BRL</option><option>USD</option></select><button id="pdfTri">Imprimir / PDF</button></div>
+ <article id="corpoTri"></article><details><summary>Revisão dos backups</summary><div id="revisaoTri"></div></details>
+</section>
 <section class="app-view panel" id="viewIR" hidden>
   <div class="panel-header">
     <div><label>Ano-calendário <select id="anoIR"></select></label><p id="periodoIR"></p></div>
@@ -626,6 +631,8 @@
         </div>
 
         <div class="field-group">
+          <label for="idFiscal">CNPJ ou identificação no exterior (opcional)</label><input id="idFiscal" maxlength="60" autocomplete="off">
+        </div><div class="field-group">
           <label for="qtd">Quantidade</label>
           <input id="qtd" type="number" min="0" step="any" placeholder="0" required>
         </div>
@@ -826,10 +833,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.20-rc1"></script>
-  <script src="fiscal.js?v=1.9.20-rc1"></script>
-  <script src="painel-ir.js?v=1.9.20-rc1"></script>
-  <script src="app.js?v=1.9.20-rc1"></script>
+  <script src="patrimonio.js?v=1.9.20-rc2"></script>
+  <script src="fiscal.js?v=1.9.20-rc2"></script>
+  <script src="painel-ir.js?v=1.9.20-rc2"></script>
+  <script src="relatorio.js"></script>
+  <script src="app.js?v=1.9.20-rc2"></script>
 </body>
 </html>
 

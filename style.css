@@ -2274,3 +2274,20 @@ html[data-theme="dark"] .asset-logo.has-image {
 #trimestres{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:12px 0}
 #trimestres span{padding:12px;background:var(--green-soft);border-radius:10px;font-size:13px}
 #trimestres strong{display:block;margin-top:6px;font-size:16px;overflow-wrap:anywhere}
+
+#viewTri h3{margin:24px 0 8px}
+#viewTri p,#revisaoTri{line-height:1.6;font-size:14px;margin:10px 0}
+#revisaoTri{white-space:pre-line}
+.triCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:16px 0}
+.triCards div{padding:16px;background:var(--green-soft);border-radius:12px;font-size:13px}
+.triCards strong{display:block;margin:6px 0;font-size:18px}
+.triTabela{overflow:auto}
+.triTabela table{min-width:490px;width:100%}
+.triBar{display:grid;grid-template-columns:78px 1fr auto;gap:10px;align-items:center;font-size:13px;margin:10px 0}
+.triBar i{display:block;background:#269973;height:12px;border-radius:4px;print-color-adjust:exact}
+@media print{
+ body:has(#viewTri:not([hidden])) :is(.sidebar,.top,#viewTri .panel-header,#viewTri details,.toast){display:none!important}
+ body:has(#viewTri:not([hidden])) :is(.layout,.main,#viewTri){display:block!important;background:white!important;color:#111!important;width:100%!important;margin:0!important;padding:0!important;box-shadow:none}
+ .triCards,.triBar{break-inside:avoid}
+}
+@media print{.app-view.active{animation:none!important;opacity:1!important;transform:none!important} .triBar i{print-color-adjust:exact}}
