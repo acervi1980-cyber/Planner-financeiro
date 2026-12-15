@@ -65,3 +65,20 @@ delete dados.proventos;
 await assert.rejects(sync(a));
 assert.equal(a.dividendosImportados.length,2);
 console.log("OK: indicadores, posição, sincronização, confirmação, vínculo, persistência e falhas da API.");
+
+{
+  const tabelaRendaAtivos = {}, rendaVazia = {};
+  const lista = [null,0,2,2].map((valor,i)=>({
+    t:"TEST"+i,c:"Teste",m:"BRL",q:10,cot:20,p:i===3?0:10,valor
+  }));
+  lista.push({...lista[0],t:"ZERADO",q:0});
+  Function("ativos","tabelaRendaAtivos","rendaVazia",fun("renderizarTabelaRendaAtivos")+`
+    const escaparHtml=String,formatarMoeda=String,formatarPercentual=v=>v+"%";
+    const indicadores12=a=>({unitario:a.valor,dy:a.valor===null?null:a.valor*5,yoc:a.p&&a.valor!==null?a.valor*10:null});
+    renderizarTabelaRendaAtivos();
+  `)(lista,tabelaRendaAtivos,rendaVazia);
+  const html=tabelaRendaAtivos.innerHTML;
+  assert.equal(html.split("<tr>").length-1,4);
+  for(const termo of ["Sem dados de proventos","Sem distribuição","Pendente","20%","0%"])assert(html.includes(termo));
+  assert(!html.includes("ZERADO"));
+}

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.18</title>
-  <link rel="stylesheet" href="style.css?v=1.9.18">
+  <title>Planner Financeiro · v1.9.19</title>
+  <link rel="stylesheet" href="style.css?v=1.9.19">
 </head>
 <body>
   <div class="layout">
@@ -32,7 +32,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.18 · Patrimônio e proventos</span>
+        <span>Versão 1.9.19 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -267,7 +267,7 @@
           <article class="card passive-card">
             <small>Yield on Cost médio</small>
             <h2 id="yocMedioCarteira">0,00%</h2>
-            <span class="card-detail">Renda projetada sobre o valor investido</span>
+            <span id="baseYoc" class="card-detail">Renda projetada sobre o valor investido</span>
           </article>
 
           <article class="card passive-card">
@@ -371,18 +371,19 @@
                 <thead>
                   <tr>
                     <th>Ativo</th>
+                    <th>Preço médio</th>
                     <th>DY</th>
                     <th>Yield on Cost</th>
                     <th>Projeção/mês</th>
-                    <th>Projeção/ano</th>
+                    <th>Projeção/ano</th><th>Situação</th>
                   </tr>
                 </thead>
                 <tbody id="tabelaRendaAtivos"></tbody>
               </table>
             </div>
             <div class="empty-state" id="rendaVazia" hidden>
-              <strong>Nenhum DY foi informado.</strong>
-              <span>Edite os ativos e preencha o Dividend Yield anual para gerar as projeções.</span>
+              <strong>Nenhuma posição aberta.</strong>
+              <span>Adicione ativos para acompanhar a renda.</span>
             </div>
           </article>
         </section>
@@ -809,7 +810,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.18"></script>
-  <script src="app.js?v=1.9.18"></script>
+  <script src="patrimonio.js?v=1.9.19"></script>
+  <script src="app.js?v=1.9.19"></script>
 </body>
 </html>

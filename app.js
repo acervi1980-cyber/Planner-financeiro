@@ -929,23 +929,22 @@ function atualizar() {
 
   const totalResumo = totais[moedaResumo];
   const faltantes = ativos.filter(a=>a.m === moedaResumo && a.q>0 && !(a.cot>0)).map(a=>a.t);
-  const pmFalta=ativos.some(a=>a.m===moedaResumo&&a.q>0&&!(a.p>0));
-  const parcial = faltantes.length > 0 || pmFalta;
-  apresentarTotal();listaAjustes();
-  const ativosNaMoeda = ativos.filter((ativo) => ativo.m === moedaResumo).length;
+  apresentarTotal();
+  listaAjustes();
+  const carteira = ativos.filter(a => a.m === moedaResumo && a.q > 0);
+  const comCusto = carteira.filter(a => a.p > 0);
+  const pares = comCusto.filter(a => a.cot > 0);
   const nomeMoeda = moedaResumo === "USD" ? "Dólar" : "Real";
-
-  valorInvestidoEl.textContent = pmFalta ? "—" : formatarMoeda(totalResumo.investido, moedaResumo);
-  valorMercadoEl.textContent = formatarMoeda(totalResumo.mercado, moedaResumo);
-  lucroPrejuizoEl.textContent = parcial ? "—" : formatarMoeda(totalResumo.lucro, moedaResumo);
-
-  const resultadoSinal = parcial ? 0 : totalResumo.lucro;
+  const somarCusto = lista => lista.reduce((s,a) => s + a.q * a.p, 0);
+  const resultadoSinal = pares.reduce((s,a) => s + a.q * (a.cot - a.p), 0);
+  const parcial = lista => lista.length < carteira.length ? `Parcial · ${lista.length}/${carteira.length} · ` : "";
+  valorInvestidoEl.textContent = comCusto.length ? formatarMoeda(somarCusto(comCusto), moedaResumo) : "—";
+  detalheInvestidoEl.textContent = parcial(comCusto) + comCusto.length + " com custo em " + nomeMoeda;
+  valorMercadoEl.textContent = pares.length || carteira.some(a=>a.cot>0) ? formatarMoeda(totalResumo.mercado, moedaResumo) : "—";
+  lucroPrejuizoEl.textContent = pares.length ? formatarMoeda(resultadoSinal, moedaResumo) : "—";
   lucroPrejuizoEl.className = classeResultado(resultadoSinal);
-
-  rentabilidadeCarteiraEl.textContent = parcial ? (pmFalta?"Preço médio pendente":"Cotação pendente") : formatarPercentual(totalResumo.rentabilidade);
+  rentabilidadeCarteiraEl.textContent = parcial(pares) + (pares.length ? formatarPercentual(100 * resultadoSinal / somarCusto(pares)) : "Falta custo ou cotação");
   rentabilidadeCarteiraEl.className = `card-detail ${classeResultado(resultadoSinal)}`;
-
-  detalheInvestidoEl.textContent = `${ativosNaMoeda} ${ativosNaMoeda === 1 ? "ativo" : "ativos"} em ${nomeMoeda}`;
   detalheMercadoEl.textContent = faltantes.length ? "Parcial · sem cotação: "+faltantes.join(", ") : `Patrimônio da carteira em ${nomeMoeda}`;
 
   summaryCurrencyButtons.forEach((botao) => {
@@ -1376,10 +1375,18 @@ function atualizarRendaPassiva() {
 
   const elegiveis=ativos.filter(a=>a.q>0);
   const fx=cambioWM?.valor;
-  const completos=elegiveis.every(a=>a.p>0&&indicadores12(a).unitario!==null&&(a.m==="BRL"||fx>0));
-  const custo=dados.BRL.investido+dados.USD.investido*(fx||0);
-  yocMedioCarteira.textContent=completos&&custo?formatarPercentual(100*(anualBRL+anualUSD*(fx||0))/custo):"—";
-  yocMedioCarteira.title=completos?"Convertido pelo câmbio exibido":"Faltam proventos, preços médios ou câmbio";
+  let custo = 0, renda = 0, cobertos = 0;
+  for (const a of elegiveis) {
+    const {unitario} = indicadores12(a);
+    const cambio = a.m === "BRL" ? 1 : fx;
+    if (!(a.p > 0 && cambio > 0) || unitario === null) continue;
+    custo += a.q * a.p * cambio;
+    renda += a.q * unitario * cambio;
+    cobertos++;
+  }
+  yocMedioCarteira.textContent = custo ? formatarPercentual(100 * renda / custo) : "—";
+  document.getElementById("baseYoc").textContent = (cobertos < elegiveis.length ? "Parcial · " : "") +
+    cobertos + "/" + elegiveis.length + " com custo, proventos e câmbio";
 
   metaRendaMensal.value = passiveSettings.metaMensal || "";
   aporteMensal.value = passiveSettings.aporteMensal || "";
@@ -1507,7 +1514,7 @@ function renderizarSimulacaoReinvestimento(dados) {
 
 function renderizarTabelaRendaAtivos() {
   const ativosComRenda = ativos
-    .filter((ativo) => indicadores12(ativo).unitario > 0)
+    .filter((ativo) => ativo.q > 0)
     .sort((a, b) => {
       const rendaA = a.q * (indicadores12(a).unitario ?? 0);
       const rendaB = b.q * (indicadores12(b).unitario ?? 0);
@@ -1517,12 +1524,8 @@ function renderizarTabelaRendaAtivos() {
   rendaVazia.hidden = ativosComRenda.length > 0;
 
   tabelaRendaAtivos.innerHTML = ativosComRenda.map((ativo) => {
-    const mercado = ativo.q * ativo.cot;
-    const investido = ativo.q * ativo.p;
-    const rendaAnual = ativo.q * (indicadores12(ativo).unitario ?? 0);
-    const rendaMensal = rendaAnual / 12;
-    const yoc = investido > 0 ? (rendaAnual / investido) * 100 : 0;
-
+    const {unitario, dy, yoc} = indicadores12(ativo);
+    const valor = divisor => unitario === null ? "—" : formatarMoeda(ativo.q * unitario / divisor, ativo.m);
     return `
       <tr>
         <td>
@@ -1531,10 +1534,12 @@ function renderizarTabelaRendaAtivos() {
             <small>${escaparHtml(ativo.c)}</small>
           </div>
         </td>
-        <td>${indicadores12(ativo).dy === null ? "—" : formatarPercentual(indicadores12(ativo).dy)}</td>
-        <td class="${classeResultado(yoc)}">${investido>0?formatarPercentual(yoc):"—"}</td>
-        <td>${formatarMoeda(rendaMensal, ativo.m)}</td>
-        <td>${formatarMoeda(rendaAnual, ativo.m)}</td>
+        <td>${ativo.p > 0 ? formatarMoeda(ativo.p, ativo.m) : "Pendente"}</td>
+        <td>${dy === null ? "—" : formatarPercentual(dy)}</td>
+        <td>${yoc === null ? "—" : formatarPercentual(yoc)}</td>
+        <td>${valor(12)}</td>
+        <td>${valor(1)}</td>
+        <td>${unitario === null ? "Sem dados de proventos" : unitario === 0 ? "Sem distribuição no período" : "Com base de cálculo"}${ativo.cot > 0 ? "" : " · sem cotação"}</td>
       </tr>
     `;
   }).join("");
@@ -2690,7 +2695,7 @@ formMovimentacao.addEventListener("submit", (evento) => {
   if (tipo === "compra") {
     const qtdAnterior = numeroSeguro(ativo.q);
     const qtdNova = qtdAnterior + qtd;
-    ativo.p = qtdNova > 0 ? ((qtdAnterior * numeroSeguro(ativo.p)) + (qtd * preco)) / qtdNova : 0;
+    ativo.p = qtdNova > 0 && (qtdAnterior === 0 || ativo.p > 0) ? ((qtdAnterior * numeroSeguro(ativo.p)) + (qtd * preco)) / qtdNova : 0;
     ativo.q = qtdNova;
   } else if (tipo === "venda") {
     ativo.q = Math.max(0, numeroSeguro(ativo.q) - qtd);
