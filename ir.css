@@ -21,3 +21,4 @@
  #posicoesIR table{width:100%;font-size:8pt}
  #posicoesIR table td,#posicoesIR table th{min-width:0;font-size:8pt;white-space:normal;overflow-wrap:anywhere}
 }
+#arquivoAnual{margin:1rem 0} #dadosPDF button{margin:.25rem} #dadosPDF h3{margin:1rem 0 .5rem} #pdfsIR{max-width:100%}

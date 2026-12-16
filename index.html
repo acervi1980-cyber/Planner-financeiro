@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.22</title>
-  <link rel="stylesheet" href="style.css?v=1.9.22">
-<link rel="stylesheet" href="ir.css?v=1.9.22">
+  <title>Planner Financeiro · v1.9.23</title>
+  <link rel="stylesheet" href="style.css?v=1.9.23">
+<link rel="stylesheet" href="ir.css?v=1.9.23">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.22 · Patrimônio e proventos</span>
+        <span>Versão 1.9.23 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -593,6 +593,10 @@
       <button class="secondary compact-button" id="imprimirIR">PDF de posições</button>
     </div>
   </div>
+  <details class="internoIR" id="arquivoAnual"><summary>Conferir os três PDFs do Bastter</summary>
+    <p>Selecione juntos Bens e Direitos, Rendimentos e Exterior do mesmo ano e titular. O ano vem de Bens e Direitos. Confira os outros dois documentos antes de usar. A leitura é local e temporária.</p>
+    <input type="file" id="pdfsIR" multiple accept=".pdf"><p role="status" id="estadoPDF"></p><div id="dadosPDF"></div>
+  </details>
   <h3 id="resumoIR"></h3><p id="avisoIR"></p>
 
   <div id="posicoesIR" class="rolarIR"></div>
@@ -870,12 +874,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.22"></script>
-  <script src="fiscal.js?v=1.9.22"></script>
-  <script src="painel-ir.js?v=1.9.22"></script>
-  <script src="cliente.js?v=1.9.22"></script>
-  <script src="relatorio.js?v=1.9.22"></script>
-  <script src="app.js?v=1.9.22"></script>
+  <script src="patrimonio.js?v=1.9.23"></script>
+  <script src="fiscal.js?v=1.9.23"></script>
+  <script src="painel-ir.js?v=1.9.23"></script>
+  <script src="cliente.js?v=1.9.23"></script>
+  <script src="relatorio.js?v=1.9.23"></script>
+  <script src="bastter-ir.js?v=1.9.23"></script>
+  <script src="app.js?v=1.9.23"></script>
 </body>
 </html>
 
