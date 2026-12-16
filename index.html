@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.23</title>
-  <link rel="stylesheet" href="style.css?v=1.9.23">
-<link rel="stylesheet" href="ir.css?v=1.9.23">
+  <title>Planner Financeiro · v1.9.24</title>
+  <link rel="stylesheet" href="style.css?v=1.9.24">
+<link rel="stylesheet" href="ir.css?v=1.9.24">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.23 · Patrimônio e proventos</span>
+        <span>Versão 1.9.24 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -412,6 +412,14 @@
             <span id="dividendsStatusText">Os cartões mostram créditos registrados na moeda escolhida. Use os filtros para explorar a evolução e a tabela.</span>
           </div>
 
+            <details class="boxAgenda" id="refPainel"><summary>Histórico mensal consolidado · R$</summary>
+              <p>Referência do calendário, independente dos filtros. Não será somada aos créditos nem usada no IR. O último mês pode incluir previsões.</p>
+              <label>Ano, total do calendário, janeiro a dezembro, total pago e a receber em reais, sem separador de milhar<textarea rows="3" id="refEntrada" style="width:100%"></textarea></label>
+              <button id="refSalvar" type="button">Salvar referência</button> <button id="refExcluir" type="button">Remover referência</button><p id="refErro" role="alert"></p><div id="refResumo"></div>
+            </details>
+          <div id="refCards"></div>
+          <h3>Por ativo · moeda e filtros selecionados</h3>
+          <p id="notaCreditos"></p>
           <section class="passive-summary dividends-summary" aria-label="Resumo de dividendos recebidos">
             <article class="card passive-card">
               <small id="anoProvento">Recebido no ano</small>
@@ -419,12 +427,12 @@
               <span class="card-detail" id="detalheAno"></span>
             </article>
             <article class="card passive-card">
-              <small>Últimos 12 meses</small>
+              <small id="rotuloDoze">Últimos 12 meses</small>
               <h2 id="dividendos12Meses">R$ 0,00</h2>
               <span class="card-detail" id="detalheDoze"></span>
             </article>
             <article class="card passive-card">
-              <small>Total recebido</small>
+              <small id="rotuloTodos">Total recebido</small>
               <h2 id="dividendosTotal">R$ 0,00</h2>
               <span class="card-detail" id="dividendosTotalDetalhe">Nenhum evento importado</span>
             </article>
@@ -438,6 +446,7 @@
               <select id="tipoAgenda" aria-label="Tipo de provento"></select>
             </div>
             <label><input type="checkbox" id="apenasRecebidos"> Exibir somente créditos recebidos no gráfico e na tabela</label>
+            <details class="boxAgenda"><summary id="tituloAlertas">Eventos a conferir</summary><p>Yahoo Finance · data ex e valor por unidade na moeda do ativo. Confirme pagamento, retenções e ajustes no extrato. Bonificações exigem registro manual. As sugestões não alteram a carteira.</p><div class="rolarIR" id="listaAlertas"></div></details>
             <div id="legendaAgenda"></div><div id="serieAgenda"></div>
             <h4>Créditos registrados por trimestre</h4><div id="trimestres"></div>
             <small id="notaAgenda"></small>
@@ -824,7 +833,7 @@
   <dialog id="loteCreditos" class="confirm-dialog">
     <form method="dialog">
       <h2>Importar créditos recebidos</h2>
-      <p>Uma linha por pagamento, com data, ticker, tipo (DIV, JCP, FII ou OUTRO) e valor líquido total na moeda do ativo. Use espaços ou ponto e vírgula, sem separador de milhar.</p>
+      <p>Uma linha por pagamento, com data, ticker, tipo (DIV, JCP, FII ou OUTRO) e valor líquido total na moeda do ativo. Após o líquido, você pode informar bruto e imposto retido, nessa ordem. Use espaços ou ponto e vírgula, sem separador de milhar.</p>
       <textarea id="dadosCreditos" rows="8" aria-label="Créditos do extrato" placeholder="DD/MM/AAAA TICKER DIV VALOR"></textarea>
       <p>Confira possíveis duplicatas e pagamentos com mais de uma parcela antes de confirmar.</p>
       <p role="alert" id="erroCreditos"></p>
@@ -874,13 +883,14 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.23"></script>
-  <script src="fiscal.js?v=1.9.23"></script>
-  <script src="painel-ir.js?v=1.9.23"></script>
-  <script src="cliente.js?v=1.9.23"></script>
-  <script src="relatorio.js?v=1.9.23"></script>
-  <script src="bastter-ir.js?v=1.9.23"></script>
-  <script src="app.js?v=1.9.23"></script>
+  <script src="patrimonio.js?v=1.9.24"></script>
+  <script src="fiscal.js?v=1.9.24"></script>
+  <script src="painel-ir.js?v=1.9.24"></script>
+  <script src="cliente.js?v=1.9.24"></script>
+  <script src="relatorio.js?v=1.9.24"></script>
+  <script src="bastter-ir.js?v=1.9.24"></script>
+  <script src="referencia.js?v=1.9.24"></script>
+  <script src="app.js?v=1.9.24"></script>
 </body>
 </html>
 

@@ -68,3 +68,41 @@ test("Previsão não é crédito e importação repetida não duplica",()=>{
   assert.throws(()=>prepararCreditos(r.copia,linha,dia),/duplicatas/);
   assert.throws(()=>prepararCreditos(r.copia,linha,"2026-06-29"),/data/);
 });
+
+import lerReferencia from "../referencia.js";
+test("Referência anual conserva diferenças e não soma previsões",()=>{
+ const r=lerReferencia("2025 12,01 "+"1 ".repeat(12)+"9 4");
+ assert.equal(r.soma,1200);
+ assert.equal(r.diferenca,1);
+ assert.equal(r.pagos,900);
+ assert.equal(r.pendentes,400);
+ assert.throws(()=>lerReferencia("2025 12,01 9 4"));
+});
+test("Extrato conserva IR e valida líquido",()=>{
+ const lista=[{...a,dividendosImportados:[]}];
+ const resultado=prepararCreditos(lista,"30/06/2026 PRIVADO JCP 8 10 2",dia);
+ const m=resultado.copia[0].movimentacoes.at(-1);
+ assert.deepEqual([m.preco,m.bruto,m.imposto],[8,10,2]);
+ assert.throws(()=>prepararCreditos(lista,"30/06/2026 PRIVADO JCP 8 10 3",dia));
+});
+test("Recusa da fonte nacional mantém sugestões separadas e consulta o exterior",async()=>{
+ const lista=[{t:"TEST3",m:"BRL"},{t:"TEST4",m:"BRL"},{t:"TEST",m:"USD"}].map(a=>({...a,q:1,c:"Ação"}));
+ const chamadas=[];
+ const fonte={distribuicoes:[{ex:dia,valor:1}],eventos:[{data:dia,antes:1,depois:2}]};
+ const simular=Function("ativos","sincronizarAtivo","mercadoWM",`
+ const btnAtualizarDividendos={},dividendsStatus={classList:{add(){},remove(){}}},dividendsStatusTitle={},dividendsStatusText={};
+ const elegivelB3=a=>a.m==="BRL",atualizar=()=>{},validarData=Boolean;
+ ${app.slice(app.indexOf("async function atualizarDividendosAutomaticos"),app.indexOf("function rotuloTipoMovimentacao"))}
+ ${app.slice(app.indexOf("function guardarEventosFonte"))}
+ return atualizarDividendosAutomaticos;`)(lista,async a=>{
+ chamadas.push(a.t);
+ if(a.m==="BRL")throw Object.assign(Error("403"),{status:403});
+ return 0;
+ },async()=>fonte);
+ await simular();await simular();
+ assert.deepEqual(chamadas,["TEST3","TEST","TEST3","TEST"]);
+ for(const a of lista.slice(0,2)){
+   assert.equal(a.eventosFonte.length,2);
+   assert.equal(a.movimentacoes,undefined);
+ }
+});

@@ -2,7 +2,7 @@
 import http from "node:http";
 import {readFile} from "node:fs/promises";
 const port=3119;
-const files=new Set(["vendor/pdf.min.mjs","vendor/pdf.worker.min.mjs","bastter-ir.js","index.html","app.js","patrimonio.js","fiscal.js","painel-ir.js","relatorio.js","cliente.js","style.css","ir.css"]);
+const files=new Set(["vendor/pdf.min.mjs","vendor/pdf.worker.min.mjs","referencia.js","bastter-ir.js","index.html","app.js","patrimonio.js","fiscal.js","painel-ir.js","relatorio.js","cliente.js","style.css","ir.css"]);
 const fun=new Set(["cnpj","brapi-quotes","mercado","finnhub-quote","dadosb3-dividends","brapi-dividends"]);
 const mime={mjs:"text/javascript",html:"text/html",css:"text/css",js:"text/javascript"};
 http.createServer(async(req,res)=>{

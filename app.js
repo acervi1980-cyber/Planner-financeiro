@@ -183,6 +183,8 @@ let leituraSegura=true;
 let ativos = carregarAtivos();
 let serieMercado=serieValida(JSON.parse(localStorage.getItem("planner-serie-v1")||"[]"));
 let serieImportacao=[];
+let referencia=localStorage.getItem("planner-ref")||"",refPendente="";
+try{if(referencia)lerReferencia(referencia)}catch{referencia=""}
 let ativoEmEdicaoId = null;
 let ativoParaExcluirId = null;
 let dadosImportacaoPendentes = null;
@@ -214,6 +216,8 @@ function normalizarMovimentacao(movimentacao) {
   if (tipo === "rendimento" && precoMov <= 0) return null;
 
   return {
+    bruto:Number.isFinite(movimentacao.bruto)?movimentacao.bruto:null,
+    imposto:Number.isFinite(movimentacao.imposto)?movimentacao.imposto:null,
     natureza:["DIVIDENDO","JCP","RENDIMENTO FII"].includes(movimentacao.natureza)?movimentacao.natureza:"",
     proventoId: String(movimentacao.proventoId || ""),
     id: String(movimentacao.id || criarId()),
@@ -256,6 +260,7 @@ function normalizarAtivo(ativo) {
     ajustes: Array.isArray(ativo.ajustes)?ativo.ajustes.filter(e=>e&&validarData(e.data)&&Number.isFinite(e.delta)):[],
     cotPendente: Boolean(ativo.cotPendente),
     baseProventos: ativo.baseProventos || null,
+    eventosFonte:Array.isArray(ativo.eventosFonte)?ativo.eventosFonte.filter(e=>e&&typeof e.data==="string"&&validarData(e.data)):[],
     dividendosImportados: Array.isArray(ativo.dividendosImportados)
       ? ativo.dividendosImportados.map((evento) => ({
           parcela: String(evento.parcela || ""),
@@ -1299,7 +1304,7 @@ function exportarBackup() {
     app: "Planner Financeiro",
     versao: BACKUP_VERSION,
     exportadoEm: new Date().toISOString(),
-    serieMercado,
+    referencia,serieMercado,
     ativos
   };
 
@@ -1393,6 +1398,8 @@ async function prepararImportacao(evento) {
 
     dadosImportacaoPendentes = prepararCarteira(lista);
     serieImportacao=serieValida(dados.serieMercado);
+    refPendente=dados.referencia||"";
+    if(refPendente)lerReferencia(refPendente);
     const abertas = dadosImportacaoPendentes.filter(a=>a.q>0);
     const resumo = Patrimonio.consolidar(abertas,null);
     document.getElementById("textoImportacao").textContent =
@@ -1412,16 +1419,19 @@ function confirmarImportacao() {
   const antes = ativos;
   try {
     if (antes.length) {
-      const copia = JSON.stringify({ativos:antes,versao:BACKUP_VERSION,serieMercado});
+      const copia = JSON.stringify({ativos:antes,versao:BACKUP_VERSION,referencia,serieMercado});
       localStorage.setItem("planner-pre-importacao",copia);
       if(localStorage.getItem("planner-pre-importacao")!==copia) throw Error();
     }
     ativos = dadosImportacaoPendentes;
     if(localStorage.getItem(STORAGE_KEY)!==ultimaGravacao)throw Error();
+    if((localStorage.getItem("planner-ref")||"")!==referencia)throw Error();
+    localStorage.setItem("planner-ref",refPendente);
     localStorage.setItem("planner-serie-v1",JSON.stringify(serieImportacao));
     salvarLocalmente();
   } catch {
     ativos = antes;
+    if(localStorage.getItem(STORAGE_KEY)===ultimaGravacao&&localStorage.getItem("planner-ref")===refPendente)localStorage.setItem("planner-ref",referencia);
     if(localStorage.getItem(STORAGE_KEY)===ultimaGravacao)localStorage.setItem("planner-serie-v1",JSON.stringify(serieMercado));
     window.alert("Importação cancelada. Confira o espaço disponível e recarregue a página.");
     return;
@@ -1790,11 +1800,13 @@ function prepararCreditos(lista,texto,hoje){
   const totais={BRL:0,USD:0};
   for(const linha of texto.trim().split(/\n/)){
     if(!linha.trim())continue;
-    const [dia,t,natureza,valor,extra]=linha.trim().toUpperCase().split(/[;\s]+/);
+    const [dia,t,natureza,valor,b,i,extra]=linha.trim().toUpperCase().split(/[;\s]+/);
     const data=dia.includes("/")?dia.split("/").reverse().join("-"):dia;
     const tipo=new Map([["DIV","DIVIDENDO"],["DIVIDENDO","DIVIDENDO"],["JCP","JCP"],["FII","RENDIMENTO FII"],["OUTRO",""]]).get(natureza);
     const preco=Number(valor?.replace(",","."));
-    if(extra||tipo===undefined||!validarData(data)||!Number.isFinite(Date.parse(data))||new Date(data).toISOString().slice(0,10)!==data||
+    const bruto=b===undefined?null:Number(b.replace(",","."));
+    const imposto=i===undefined?null:Number(i.replace(",","."));
+    if((b!==undefined&&(![b,i].every(n=>/^\d{1,10}([.,]\d{1,2})?$/.test(n))||Math.abs(bruto-imposto-preco)>.005))||extra||tipo===undefined||!validarData(data)||!Number.isFinite(Date.parse(data))||new Date(data).toISOString().slice(0,10)!==data||
        data>hoje||!/^\d+([.,]\d{1,2})?$/.test(valor||"")||!(preco>0&&Number.isSafeInteger(Math.round(preco*100))))
       throw Error("Confira a data, natureza e valor de "+(t||"cada crédito")+".");
     const candidatos=copia.filter(a=>a.t===t||a.tickerMercado===t||Patrimonio.lse(a)===t);
@@ -1811,7 +1823,7 @@ function prepararCreditos(lista,texto,hoje){
     if(existe){ignorados++;continue}
     const possiveis=unirProventos([],eventos).filter(e=>e.paymentDate===data&&rotulo(e)===tipo&&
       !a.movimentacoes.some(m=>m.proventoId===chaveProvento(e)));
-    a.movimentacoes.push({id:criarId(),tipo:"rendimento",data,q:0,preco,natureza:tipo,
+    a.movimentacoes.push({id:criarId(),tipo:"rendimento",data,q:0,preco,bruto,imposto,natureza:tipo,
       proventoId:possiveis.length===1?chaveProvento(possiveis[0]):"",observacao:"Crédito informado por extrato",corretora:a.corretora||""});
     totais[a.m]+=Math.round(preco*100);
     novos++;
@@ -1825,7 +1837,7 @@ document.getElementById("revisarCreditos").onclick=()=>{
   try{
     const r=prepararCreditos(ativos,document.getElementById("dadosCreditos").value,diaBrasil());
     dadosImportacaoPendentes=r.copia;
-    serieImportacao=serieMercado;
+    serieImportacao=serieMercado;refPendente=referencia;
     document.getElementById("textoImportacao").textContent=r.novos+" créditos a registrar · "+
       Object.entries(r.totais).filter(([,v])=>v).map(([m,v])=>formatarMoeda(v/100,m)).join(" · ")+
       ". Possíveis duplicatas ignoradas: "+r.ignorados+". Confirme apenas se os valores líquidos conferem com o extrato.";
@@ -1865,18 +1877,21 @@ function renderizarDividendosReais() {
   inicio.setUTCMonth(inicio.getUTCMonth()-11,1);
   const reais = v => formatarMoeda(v,moeda);
   const selecionado=campoWM("anoAgenda").value||ano;
+  mostrarEventosFonte(selecionado);
   const filtradas=filtrarRenda(linhas,busca);
   const periodo=totaisCreditos(filtradas,selecionado+"-01-01",selecionado+"-12-31");
   const doze=totaisCreditos(filtradas,inicio.toISOString().slice(0,10),hoje);
   const todos=totaisCreditos(filtradas,"",hoje);
-  const exibir=(campo,detalhe,r)=>{
-    campo.textContent=r.recebido===null?"Sem registro":reais(r.recebido);
-    detalhe.textContent=r.n+" crédito(s) · "+moeda+(r.estimado?" · A conferir "+reais(r.estimado):"")+(r.previsto?" · Previsto "+reais(r.previsto):"");
+  campoWM("notaCreditos").textContent=todos.n?"Créditos líquidos do extrato. Estimativas mantidas à parte.":"Nenhum crédito detalhado nesse filtro. As estimativas são parciais e não entram no IR.";
+  const exibir=(campo,detalhe,r,titulo,periodo)=>{
+    const estimativa=!r.n&&r.estimado>0;
+    campoWM(titulo).textContent=(estimativa?"A conferir":"Créditos")+" · "+periodo;
+    campo.textContent=r.n?reais(r.recebido):estimativa?reais(r.estimado):"—";
+    detalhe.textContent=(estimativa?"Estimativa parcial":r.n+" crédito(s)")+" · "+moeda+(r.n&&r.estimado?" · A conferir "+reais(r.estimado):"")+(r.previsto?" · Previsto "+reais(r.previsto):"");
   };
-  campoWM("anoProvento").textContent="Recebido em "+selecionado;
-  exibir(dividendosAnoAtual,campoWM("detalheAno"),periodo);
-  exibir(dividendos12Meses,campoWM("detalheDoze"),doze);
-  exibir(dividendosTotal,dividendosTotalDetalhe,todos);
+  exibir(dividendosAnoAtual,campoWM("detalheAno"),periodo,"anoProvento",selecionado);
+  exibir(dividendos12Meses,campoWM("detalheDoze"),doze,"rotuloDoze","últimos 12 meses");
+  exibir(dividendosTotal,dividendosTotalDetalhe,todos,"rotuloTodos","todo o histórico");
   dividendosVazios.hidden = !!visiveis.length;
   dividendosVazios.querySelector("strong").textContent = linhas.length ? "Sem resultados para os filtros" : "Nenhum provento para exibir";
   document.getElementById("pendenciasProvento").textContent = linhas.filter(l=>l.estado==="A conferir").length+" a conferir · "+
@@ -1983,6 +1998,7 @@ function sincronizarAtivo(a) {
       paymentDate:validarData(e.paymentDate), lastDatePrior:validarData(e.lastDatePrior), exDate:validarData(e.exDate),
       parcela:String(e.parcela || ""), source:"Dados B3"
     })).filter(e=>e.rate>0 && (e.paymentDate || e.lastDatePrior));
+    if(dados.fonte)guardarEventosFonte(a,dados.fonte);
     const anteriores = a.dividendosImportados || [];
     // Na migração, substitui entradas antigas sem número de parcela.
     const originais = anteriores.filter(e=>{
@@ -2067,15 +2083,27 @@ async function atualizarDividendosAutomaticos() {
   let eventosImportados = 0;
   const erros = [];
 
-  let suspenderB3=false;
+  let suspenderB3=false,alternativos=0;
   for (const ativo of elegiveis) {
-    if(suspenderB3 && elegivelB3(ativo))continue;
-    try {
-      eventosImportados += await sincronizarAtivo(ativo);
-      atualizados += 1;
-    } catch (erro) {
-      erros.push(`${ativo.t}: ${erro.message}`);
-      if (elegivelB3(ativo)&&[401,403,429].includes(erro.status))suspenderB3=true;
+    const br=elegivelB3(ativo),symbol=ativo.tickerMercado||ativo.t;
+    let falhou=br&&suspenderB3;
+    if(!falhou){
+      try{
+        eventosImportados+=await sincronizarAtivo(ativo);
+        atualizados++;
+      }catch(erro){
+        falhou=true;
+        erros.push(ativo.t+" · "+erro.message);
+        if(br&&[401,403,429].includes(erro.status))suspenderB3=true;
+      }
+    }
+    if(br){
+      try{
+        const d=await mercadoWM("br",symbol);
+        if(!ativos.includes(ativo)||symbol!==(ativo.tickerMercado||ativo.t))continue;
+        guardarEventosFonte(ativo,d);
+        if(falhou)alternativos++;
+      }catch{erros.push(symbol+" · eventos alternativos indisponíveis")}
     }
   }
 
@@ -2089,13 +2117,9 @@ async function atualizarDividendosAutomaticos() {
       ? `${atualizados} ativo(s) atualizados com ressalvas`
       : "Não foi possível importar dividendos";
 
-    if (erros[0].includes("429")) {
-      dividendsStatusText.textContent = "O limite diário do Dados B3 foi atingido. Tente novamente amanhã; os dados já importados foram preservados.";
-    } else if (erros[0].includes("401") || erros[0].includes("403")) {
-      dividendsStatusText.textContent = "A chave do Dados B3 não foi aceita. Confira DADOSB3_API_KEY no Netlify.";
-    } else {
-      dividendsStatusText.textContent = erros.slice(0, 2).join(" · ");
-    }
+    dividendsStatusText.textContent=erros.slice(0,2).join(" · ")+
+      (alternativos?" · Yahoo Finance consultado para "+alternativos+" ativo(s) brasileiros. Apenas datas ex e ajustes.":"")+
+      " Confira o extrato. Nenhum crédito foi criado automaticamente.";
   } else {
     dividendsStatusTitle.textContent = `${eventosImportados} anúncios de proventos consultados`;
     dividendsStatusText.textContent = `${atualizados} ativos consultados. Exterior por data ex para DY. Confira os créditos no extrato.`;
@@ -2378,7 +2402,7 @@ document.getElementById("abrirConferencia").onclick=()=>{
 document.getElementById("revisarPosicoes").onclick=()=>{
   try{
     const {copia,resumo}=conferirPosicoes(ativos,document.getElementById("textoPosicoes").value,document.getElementById("dataReferencia").value);
-    dadosImportacaoPendentes=copia;serieImportacao=serieMercado;
+    dadosImportacaoPendentes=copia;serieImportacao=serieMercado;refPendente=referencia;
     document.getElementById("textoImportacao").textContent=resumo;
     document.getElementById("conferenciaPM").close();
     modalImportacao.showModal();
@@ -3220,6 +3244,7 @@ formAtivo.addEventListener("submit", async (evento) => {
         tickerMercado: dadosBase.tickerMercado || atual.tickerMercado || "",
         cot: dadosBase.cot > 0 ? dadosBase.cot : atual.cot,
         movimentacoes: [...(atual.movimentacoes || [])],
+        eventosFonte:atual.t===dadosBase.t?atual.eventosFonte:[],
         ajustes: atual.t===dadosBase.t?atual.ajustes:[],
         cotPendente: atual.cotPendente && dadosBase.cot===atual.cot,
         baseProventos: atual.t === dadosBase.t ? atual.baseProventos : null,
@@ -3476,7 +3501,7 @@ async function proventosUSD(a){
   inicio.setUTCFullYear(inicio.getUTCFullYear()-1);
   const de=inicio.toISOString().slice(0,10);
   const eventos=d.distribuicoes.filter(e=>e.ex>de&&e.ex<=hoje);
-  return {dividends:[],porUnidade12m:eventos.length?eventos.reduce((s,e)=>s+e.valor,0):null};
+  return {dividends:[],fonte:d,porUnidade12m:eventos.length?eventos.reduce((s,e)=>s+e.valor,0):null};
 }
 document.getElementById("pdfCliente").onclick=abrirCliente;
 inicializarTema();
@@ -3509,4 +3534,75 @@ window.setInterval(sincronizarDia,900000);
 function filtrarRenda(linhas,busca){
   const cat=campoWM("categoriaAgenda").value,tipo=campoWM("tipoAgenda").value;
   return linhas.filter(l=>(!cat||l.a.c===cat)&&(!tipo||(l.e?.label||l.mov?.natureza||"Lançamento")===tipo)&&l.a.t.toUpperCase().includes(busca));
+}
+
+function desenharReferencia(){
+  const destino=campoWM("refResumo");
+  destino.replaceChildren();
+  campoWM("refEntrada").value=referencia;
+  const cards=campoWM("refCards");
+  cards.replaceChildren();
+  if(!referencia)return;
+  const r=lerReferencia(referencia),real=n=>formatarMoeda(n/100,"BRL");
+  const max=Math.max(1,...r.meses);
+  const titulo=document.createElement("h3");
+  titulo.textContent="Bastter · "+r.ano+" · Brasil e exterior em reais";
+  const grade=document.createElement("section");
+  grade.className="passive-summary dividends-summary";
+  cards.append(titulo,grade);
+  for(const [nome,v,nota] of [["Pagos",r.pagos,"Lista de proventos"],["A receber",r.pendentes,"Lista de proventos"],["Calendário anual",r.total,"Outra base · não somar aos pagos"]]){
+    const bloco=document.createElement("article");
+    bloco.className="card passive-card";
+    for(const [tag,txt] of [["small",nome],["h2",real(v)],["span",nota]]){
+      const el=document.createElement(tag);el.textContent=txt;bloco.append(el);
+    }
+    grade.append(bloco);
+  }
+  destino.textContent=r.ano+" · Total informado "+real(r.total)+" · Soma mensal "+real(r.soma)+" · Diferença "+real(r.diferenca);
+  r.meses.forEach((v,i)=>{
+    const linha=document.createElement("div"),barra=document.createElement("meter");
+    barra.max=max;barra.value=v;barra.style.width="45%";
+    linha.append("Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ")[i]+" ",barra," "+real(v));
+    destino.append(linha);
+  });
+}
+function gravarReferencia(valor){
+  campoWM("refErro").textContent="";
+  try{
+    if(valor)lerReferencia(valor);
+    if(!ativos.length||!leituraSegura||localStorage.getItem(STORAGE_KEY)!==ultimaGravacao||
+       (localStorage.getItem("planner-ref")||"")!==referencia)throw Error("Confira a carteira e recarregue a página.");
+    if(referencia&&valor!==referencia&&!confirm("Substituir ou remover o histórico mensal salvo?"))return;
+    localStorage.setItem("planner-ref",valor);referencia=valor;
+    desenharReferencia();
+  }catch(e){campoWM("refErro").textContent=e.message}
+}
+campoWM("refSalvar").onclick=()=>gravarReferencia(campoWM("refEntrada").value.trim()||" ");
+campoWM("refExcluir").onclick=()=>gravarReferencia("");
+desenharReferencia();
+
+function mostrarEventosFonte(ano){
+  const linhas=[];
+  for(const a of ativos){
+    for(const e of a.eventosFonte||[]){
+      if(e.data?.slice(0,4)!==ano)continue;
+      if(e.valor)linhas.push(e.data+" · "+a.t+" · Data ex · "+a.m+" "+e.valor+" por unidade");
+      else if(!a.ajustes?.some(x=>x.data===e.data)&&e.antes&&e.depois)
+        linhas.push(e.data+" · "+a.t+" · "+e.antes+" → "+e.depois+" unidades");
+    }
+  }
+  campoWM("tituloAlertas").textContent="Eventos da fonte para conferência · "+ano+" · "+linhas.length;
+  campoWM("listaAlertas").replaceChildren(...linhas.sort().reverse().map(s=>{
+    const p=document.createElement("p");p.textContent=s;return p;
+  }));
+}
+
+function guardarEventosFonte(a,d){
+  const eventos=new Map();
+  const novos=[...(d.eventos||[]),...(d.distribuicoes||[]).map(e=>({data:e.ex,valor:e.valor}))];
+  for(const e of [...(a.eventosFonte||[]),...novos]){
+    if(!validarData(e.data)||!(e.valor>0||e.antes>0&&e.depois>0))continue;
+    eventos.set(e.data+(e.valor?"-ex":"-ajuste"),e);
+  }
+  a.eventosFonte=Array.from(eventos.values());
 }

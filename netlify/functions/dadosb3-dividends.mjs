@@ -43,7 +43,7 @@ export async function handler(event) {
     return json(405, { error: "Método não permitido." });
   }
 
-  const apiKey = process.env.DADOSB3_API_KEY;
+  const apiKey = process.env.DADOSB3_API_KEY?.trim();
   if (!apiKey) {
     return json(500, { error: "DADOSB3_API_KEY não configurada no Netlify." });
   }
@@ -71,6 +71,7 @@ export async function handler(event) {
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      if(response.status===401||response.status===403)return json(response.status,{error:"Dados B3 · HTTP "+response.status+" · acesso recusado. Confira a chave e a permissão do serviço."});
       const message =
         payload?.detail ||
         payload?.error ||

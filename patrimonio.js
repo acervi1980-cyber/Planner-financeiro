@@ -52,8 +52,8 @@ const Patrimonio=(()=>{
       const m=serie[Number(l.data.slice(5,7))-1];
       if(!m)continue;
       if(l.mov)m.confirmado+=Math.round(l.mov.preco*100)/100;
-      else if(l.estado==="Previsto")m.previsto+=l.estimado;
-      else if(l.estado==="A conferir")m.pendente+=l.estimado;
+      else if(l.estado==="Previsto")m.previsto+=Math.round(l.estimado*100)/100;
+      else if(l.estado==="A conferir")m.pendente+=Math.round(l.estimado*100)/100;
     }
     return serie;
   }

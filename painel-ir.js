@@ -18,7 +18,7 @@ function painelIR(ativos, hoje, chave, abrir) {
       ["Posições",["Ativo","Classe","Moeda","Qtd. "+data(r.anterior),"Custo anterior","Qtd. "+data(r.fim),"Custo final","Situação","CNPJ ou ID"],r.posicoes],
       ["Compras e vendas",["Data","Ativo","Moeda","Corretora","Tipo","Quantidade","Preço unitário","Total da operação"],r.operacoes],
       ["Créditos por ativo",["Ativo","Moeda","Evento","Lançamentos","Total registrado"],r.totais],
-      ["Proventos registrados",["Data","Ativo","Moeda","Corretora","Evento","Crédito registrado"],r.creditos]
+      ["Proventos registrados",["Data","Ativo","Moeda","Corretora","Evento","Líquido","Bruto","IR retido","CNPJ ou ID"],r.creditos]
     ];
     id("periodoIR").textContent=(r.fim.endsWith("12-31")?"Até ":"Ano em andamento · até ")+data(r.fim);
     const pos=Fiscal.posicoesContador(ativos,r.fim,hoje);

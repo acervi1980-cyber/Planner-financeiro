@@ -61,7 +61,7 @@ const Fiscal = (() => {
         houve=true;
         const base=[m.data,a.t,a.m,m.corretora||a.corretora||"Não informada"];
         if(m.tipo==="rendimento") {
-          creditos.push([...base,eventos.get(m.proventoId)||m.natureza||"A classificar",m.preco]);
+          creditos.push([...base,eventos.get(m.proventoId)||m.natureza||"A classificar",m.preco,m.bruto??"—",m.imposto??"—",a.idFiscal||"—"]);
         } else if(!m.observacao?.startsWith("Posição inicial migrada")) {
           operacoes.push([...base,m.tipo,m.q,m.preco,arred(m.q*m.preco)]);
         }
