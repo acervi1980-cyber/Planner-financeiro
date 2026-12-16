@@ -16,7 +16,8 @@ const Fiscal = (() => {
       const ops = a.movimentacoes || [];
       const historico = arred(LivroPatrimonio.saldo(a,hoje));
       if (contagem.get(chave(a))>1) motivos.push("Cadastro repetido na mesma moeda");
-      if (Math.abs(historico-a.q)>eps) motivos.push("Quantidade divergente");
+      if (a.saldoAntesEncerramento && !a.q) motivos.push("Venda integral confirmada, data e valor pendentes");
+      else if (Math.abs(historico-a.q)>eps) motivos.push("Quantidade divergente");
       if (a.q>0 && !(a.p>0)) motivos.push("Sem preço médio");
       if (ops.some(o=>!dataValida(o.data))) motivos.push("Operação sem data válida");
       if (ops.some(o=>o.observacao?.startsWith("Posição inicial migrada"))) motivos.push("Saldo inicial migrado");

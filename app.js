@@ -244,6 +244,7 @@ function normalizarAtivo(ativo) {
     cot: cotacaoAtual,
     idFiscal:String(ativo.idFiscal||ativo.cnpj||"").trim(),
     revisao:String(ativo.revisao||""),
+    saldoAntesEncerramento:numeroSeguro(ativo.saldoAntesEncerramento),
     pendenciaSaldo:numeroSeguro(ativo.pendenciaSaldo),
     fonteCot:String(ativo.fonteCot||""),
     dy: numeroSeguro(ativo.dy ?? ativo.dividendYield),
@@ -1684,7 +1685,7 @@ function unirProventos(anteriores, novos) {
 function linhasDividendos(lista, hoje) {
   const linhas = [];
   for (const a of lista) {
-    if(a.pendenciaSaldo)continue;
+    if(a.pendenciaSaldo || (a.saldoAntesEncerramento && !a.q))continue;
     const creditos = (a.movimentacoes || []).filter(m => m.tipo === "rendimento" && m.data && m.data <= hoje);
     const livres = new Set(creditos);
     const eventos = unirProventos([], a.dividendosImportados || []);
