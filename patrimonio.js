@@ -2,6 +2,7 @@
 const Patrimonio=(()=>{
   const lse=a=>a.c==="ETF Internacional"&&/^(CSPX|CNDX|SEMI)(\.L)?$|^SMH\.L$/.test(a.t)?a.t.replace(/\.L$/,"")+".L":"";
   function grupo(a){
+    if(a.c==="Reserva de valor")return "Reserva de valor · "+a.m;
     if(a.m==="BRL") return a.c==="Ação"?"Ações Brasil":a.c==="FII"?"FIIs":"Outros Brasil";
     return lse(a)?"Europa · ETFs irlandeses":a.c==="Stock"?"Stocks":a.c==="REIT"?"REITs":"Outros exterior";
   }

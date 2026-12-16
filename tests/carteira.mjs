@@ -69,3 +69,22 @@ test("valor de mercado diário sem repetir nem preencher lacunas",()=>{
  assert.deepEqual(registrar(p,[ok,usd],dia),[{moeda:"BRL",n:1,data:dia,valor:50}]);
  assert.deepEqual(registrar(p,[ok,{...ok,cot:0}],"2026-01-02"),p);
 });
+const conferir=Function("Patrimonio","normalizarAtivo",fun("diaBrasil validarData conferirPosicoes")+";return conferirPosicoes")(P,x=>({...x,id:"novo"}));
+test("Conferência preserva operações e recusa saldos divergentes",()=>{
+ const ativos=[{...a,p:0,movimentacoes:[compra]}];
+ const dia="2024-01-01";
+ const {copia}=conferir(ativos,"TEST3 10 11,40 12",dia);
+ assert.equal(copia[0].p,11.4);
+ assert.equal(copia[0].cotPendente,true);
+ assert.equal(ativos[0].p,0);
+ assert.deepEqual(copia[0].movimentacoes,[compra]);
+ for(const l of ["TEST3 11 2","TEST3 10 3\nTEST3 10 3","TEST3 10 0","TEST3 10 NaN"])assert.throws(()=>conferir(ativos,l,dia));
+});
+test("Reserva fracionária não duplica quando a conferência se repete",()=>{
+ const texto="RESERVA BRL TEST 0.12345678 100 200",dia="2024-01-01";
+ const {copia}=conferir([],texto,dia);
+ const novamente=conferir(copia,texto,dia).copia;
+ assert.equal(novamente.length,1);
+ assert.equal(P.grupo(novamente[0]),"Reserva de valor · BRL");
+ assert.ok(Math.abs(P.consolidar(novamente,null).br-24.691356)<1e-8);
+});

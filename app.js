@@ -381,7 +381,7 @@ function migrarHistoricoInicial(lista) {
   let houveMigracao = false;
 
   const migrados = lista.map((ativo) => {
-    if ((ativo.movimentacoes || []).length > 0) return ativo;
+    if (ativo.c==="Reserva de valor" || (ativo.movimentacoes || []).length > 0) return ativo;
 
     const quantidade = numeroSeguro(ativo.q);
     const precoMedio = numeroSeguro(ativo.p);
@@ -525,7 +525,7 @@ function atualizarFiltrosRapidosCategoria() {
     return mapa;
   }, new Map());
 
-  const ordem = ["Todos", "Ação", "FII", "Stock", "REIT", "ETF Brasil", "ETF Internacional", "BDR", "Renda Fixa"];
+  const ordem = ["Todos", "Ação", "FII", "Stock", "REIT", "ETF Brasil", "ETF Internacional", "BDR", "Renda Fixa", "Reserva de valor"];
   const categorias = ordem.filter((cat) => cat === "Todos" || contagens.has(cat));
   const selecionada = filtroCategoria.value || "Todos";
 
@@ -946,6 +946,7 @@ function fecharDrawerAtivo() {
 function atualizar() {
   tabela.innerHTML = "";
   atualizarFiltrosRapidosCategoria();
+  if(!document.getElementById("viewReservas").hidden)renderizarReservas();
 
   const totais = calcularTotais();
   const ativosVisiveis = obterAtivosVisiveis();
@@ -1194,7 +1195,7 @@ function renderizarGrupoAlocacao(grupo) {
 }
 
 function ajustarMoedaPeloTipo() {
-  if (categoria.value === "Stock" || categoria.value === "ETF Internacional") {
+  if (categoria.value === "Stock" || categoria.value === "ETF Internacional" || categoria.value === "REIT") {
     moeda.value = "USD";
   } else {
     moeda.value = "BRL";
@@ -1921,11 +1922,11 @@ function sincronizarAtivo(a) {
 async function consultarNoPainel(a, forcar=false) {
   const botao = document.getElementById("consultarAtivo");
   const status = document.getElementById("estadoAtivo");
-  botao.hidden = !elegivelB3(a)&&a.m!=="USD";
+  botao.hidden = a.c==="Reserva de valor" || (!elegivelB3(a)&&a.m!=="USD");
   botao.onclick = () => consultarNoPainel(a,true);
   status.textContent = "";
   botao.disabled = false;
-  if (!elegivelB3(a)&&a.m!=="USD") return;
+  if (a.c==="Reserva de valor" || (!elegivelB3(a)&&a.m!=="USD")) return;
   const chave = JSON.stringify([a.id,a.tickerMercado || a.t,diaBrasil()]);
   if (!forcar && (a.baseProventos?.data===diaBrasil() || tentativasProvento.has(chave)) && !consultasProvento.has(a)) return;
   tentativasProvento.add(chave);
@@ -1967,7 +1968,7 @@ async function buscarDividendosDadosB3(ativo) {
 
 async function atualizarDividendosAutomaticos() {
   if(btnAtualizarDividendos.disabled)return;
-  const elegiveis = ativos.filter(a=>a.q>0&&(elegivelB3(a)||a.m==="USD")).sort((a,b)=>a.m.localeCompare(b.m));
+  const elegiveis = ativos.filter(a=>a.q>0&&a.c!=="Reserva de valor"&&(elegivelB3(a)||a.m==="USD")).sort((a,b)=>a.m.localeCompare(b.m));
   if (!elegiveis.length) {
     mostrarToast("Não há ativos elegíveis para consultar.", "error");
     return;
@@ -2213,6 +2214,86 @@ function atualizarMovimentacoes() {
   });
 }
 
+function renderizarReservas(){
+  const lista=ativos.filter(a=>a.q>0&&a.c==="Reserva de valor");
+  const painel=document.getElementById("listaReservas");
+  painel.replaceChildren();
+  if(!lista.length)painel.textContent="Cadastre uma reserva para acompanhar o valor investido e a variação.";
+  for(const a of lista){
+    const cartao=document.createElement("article");
+    const dinheiro=v=>v>0?formatarMoeda(v,a.m):"—";
+    const campos=[
+      ["Quantidade",a.q.toLocaleString("pt-BR",{maximumFractionDigits:10})],
+      ["Preço médio",dinheiro(a.p)],["Cotação informada",dinheiro(a.cot)],
+      ["Valor atualizado",dinheiro(a.q*a.cot)],["Aporte total",dinheiro(a.q*a.p)],
+      ["Variação",a.p>0&&a.cot>0?formatarPercentual((a.cot/a.p-1)*100):"—"]
+    ];
+    cartao.innerHTML=`<h3>${escaparHtml(a.t)} · ${escaparHtml(a.corretora||a.m)}</h3>
+      <div class="triCards">${campos.map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join("")}</div>
+      <p>${escaparHtml(a.fonteCot||"Cotação manual")} · Incluída no patrimônio. Aporte calculado pela quantidade × PM.</p>
+      <button type="button" class="secondary">Editar reserva</button>`;
+    cartao.querySelector("button").onclick=()=>abrirModalEdicao(a.id);
+    painel.append(cartao);
+  }
+}
+
+function conferirPosicoes(lista,texto,data){
+  if(!validarData(data)||!Number.isFinite(Date.parse(data))||new Date(data).toISOString().slice(0,10)!==data||data>diaBrasil())throw Error("Confira a data de referência.");
+  const copia=lista.map(a=>({...a})), vistos=new Set(), mudancas=[];
+  for(const linha of texto.trim().split(/[;\n]/)){
+    if(!linha.trim())continue;
+    const partes=linha.trim().toUpperCase().split(/\s+/);
+    const reserva=partes[0]==="RESERVA";
+    const moeda=reserva?partes.splice(0,2)[1]:null;
+    const [simbolo,qtd,pm,cot,extra]=partes;
+    if(reserva&&(!["BRL","USD"].includes(moeda)||!/^[A-Z0-9.-]{1,16}$/.test(simbolo||"")))throw Error("Confira o ticker e a moeda da reserva.");
+    const numero=s=>/^\d+([.,]\d+)?$/.test(s)?Number(s.replace(",",".")):NaN;
+    const q=numero(qtd),p=numero(pm),valor=numero(cot);
+    if(extra||![q,p].every(n=>Number.isFinite(n)&&n>0)||!Number.isFinite(p*q)||
+      (cot!==undefined&&(!(valor>0)||!Number.isFinite(valor*q))))throw Error("Confira os números de "+simbolo);
+    const opcoes=copia.filter(a=>a.q>0&&[a.t,a.tickerMercado,Patrimonio.lse(a)].includes(simbolo));
+    if(reserva&&!opcoes.length&&!copia.some(a=>a.t===simbolo)){
+      const novo=normalizarAtivo({t:simbolo,m:moeda,c:"Reserva de valor",q,p});
+      copia.push(novo);opcoes.push(novo);
+      mudancas.push("Incluir reserva "+simbolo+" · "+q+" × "+moeda+" "+p);
+    }
+    if(reserva&&opcoes.some(a=>a.c!=="Reserva de valor"||a.m!==moeda))throw Error("Confira a classe e moeda de "+simbolo);
+    if(opcoes.length!==1)throw Error("Posição ausente ou ambígua: "+simbolo);
+    const a=opcoes[0];
+    if(vistos.has(a.id))throw Error("Ativo repetido: "+simbolo);
+    vistos.add(a.id);
+    if(Math.abs(q-a.q)>1e-9)throw Error("Quantidade divergente para "+simbolo+". Confira a carteira antes de aplicar.");
+    if(a.p.toFixed(2)!==p.toFixed(2)||!a.p){
+      mudancas.push(a.t+" "+(a.p||"pendente")+" → "+p);
+      a.p=p;
+    }
+    if(cot!==undefined&&(!a.cot||a.cotPendente||!a.fonteCot)){
+      a.cot=valor;a.cotPendente=true;a.fonteCot="Referência manual de "+data;
+    }
+  }
+  if(!vistos.size)throw Error("Cole ao menos uma posição.");
+  return {copia,resumo:vistos.size+" posições conferidas. Alterações de PM: "+(mudancas.join(", ")||"nenhuma")+". As cotações informadas serão marcadas como referência. O histórico será preservado."};
+}
+document.getElementById("novaReserva").onclick=()=>{
+  abrirModalNovoAtivo();categoria.value="Reserva de valor";moeda.value="BRL";
+  tituloModal.textContent="Adicionar reserva";
+  subtituloModal.textContent="Use a quantidade e o preço médio para cadastrar o saldo inicial. Deixe a data vazia se não souber a data da compra.";
+};
+document.getElementById("abrirConferencia").onclick=()=>{
+  document.getElementById("erroPosicoes").textContent="";
+  document.getElementById("dataReferencia").value=diaBrasil();
+  document.getElementById("conferenciaPM").showModal();
+};
+document.getElementById("revisarPosicoes").onclick=()=>{
+  try{
+    const {copia,resumo}=conferirPosicoes(ativos,document.getElementById("textoPosicoes").value,document.getElementById("dataReferencia").value);
+    dadosImportacaoPendentes=copia;serieImportacao=serieMercado;
+    document.getElementById("textoImportacao").textContent=resumo;
+    document.getElementById("conferenciaPM").close();
+    modalImportacao.showModal();
+  }catch(e){document.getElementById("erroPosicoes").textContent=e.message}
+};
+
 function abrirView(nomeView) {
   fecharDrawerAtivo();
   const rendaAtiva = nomeView === "renda-passiva";
@@ -2228,7 +2309,11 @@ function abrirView(nomeView) {
   const tri=nomeView==="demonstrativos";
   document.getElementById("viewTri").hidden=!tri;
   document.getElementById("viewTri").classList.toggle("active",tri);
-  const dashboardAtivo = !tri && !fiscal && !rendaAtiva && !movimentacoesAtiva && !dividendosAtiva;
+  const reservas=nomeView==="reservas";
+  const painelReserva=document.getElementById("viewReservas");
+  painelReserva.hidden=!reservas;
+  painelReserva.classList.toggle("active",reservas);
+  const dashboardAtivo = !reservas && !tri && !fiscal && !rendaAtiva && !movimentacoesAtiva && !dividendosAtiva;
 
   viewDashboard.hidden = !dashboardAtivo;
   viewDashboard.classList.toggle("active", dashboardAtivo);
@@ -2237,7 +2322,11 @@ function abrirView(nomeView) {
   viewMovimentacoes.hidden = !movimentacoesAtiva;
   viewMovimentacoes.classList.toggle("active", movimentacoesAtiva);
 
-  if(tri){
+  if(reservas){
+    tituloPagina.textContent="Reserva de valor";
+    subtituloPagina.textContent="Saldos e cotações manuais";
+    renderizarReservas();
+  }else if(tri){
     tituloPagina.textContent="Demonstrativos";
     subtituloPagina.textContent="Movimentações e evolução do custo de aquisição";
     mostrarRelatorio(ativos,diaBrasil());
@@ -2934,6 +3023,7 @@ formAtivo.addEventListener("submit", async (evento) => {
   const dadosBase = {
     id: ativoEmEdicaoId || criarId(),
     t: tickerNormalizado,
+    fonteCot:categoria.value==="Reserva de valor"?"Cotação manual":"",
     idFiscal:document.getElementById("idFiscal").value.trim(),
     tickerMercado: "",
     c: categoria.value,
@@ -3018,6 +3108,7 @@ formAtivo.addEventListener("submit", async (evento) => {
       ativos[indice] = {
         ...atual,
         ...dadosBase,
+        fonteCot:dadosBase.cot===atual.cot?atual.fonteCot:dadosBase.fonteCot,
         pendenciaSaldo:0,
         tickerMercado: dadosBase.tickerMercado || atual.tickerMercado || "",
         cot: dadosBase.cot > 0 ? dadosBase.cot : atual.cot,
@@ -3034,6 +3125,10 @@ formAtivo.addEventListener("submit", async (evento) => {
       (ativo.t === dadosBase.t || ativo.tickerMercado === dadosBase.t) && ativo.m === dadosBase.m
     );
 
+    if(existente&&existente.c!==dadosBase.c){
+      mostrarToast("Esse ticker já existe em outra categoria.","error");
+      return;
+    }
     const novaMovimentacao = {
       id: criarId(),
       tipo: "compra",
@@ -3067,7 +3162,7 @@ formAtivo.addEventListener("submit", async (evento) => {
         ...dadosBase,
         tickerMercado: dadosBase.tickerMercado || dadosBase.t,
         cot: dadosBase.cot,
-        movimentacoes: [novaMovimentacao],
+        movimentacoes: dadosBase.c==="Reserva de valor"&&!dadosBase.data ? [] : [novaMovimentacao],
         dividendosImportados: []
       };
       ativos.push(novoAtivo);
@@ -3127,7 +3222,7 @@ function apresentarTotal(){
   ].filter(Boolean).join(" • ");
   campoWM("barraGlobal").innerHTML=r.grupos.map((g,i)=>`<span style="background:${paletaWM[i]};width:${100*g.peso}%"></span>`).join("");
   campoWM("gruposGlobal").innerHTML=r.grupos.map((g,i)=>`<div><i style="background:${paletaWM[i]}"></i>${g.nome}<b>${g.peso==null?"—":formatarPercentual(100*g.peso)}</b>${dinheiroWM(g.convertido)}${g.moeda==="USD"?" · "+dinheiroWM(g.valor,"USD"):""}</div>`).join("");
-  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. ETFs irlandeses em dólar estão em Europa. Não inclui reservas fora da carteira.";
+  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. ETFs irlandeses em dólar estão em Europa. Reservas cadastradas estão incluídas.";
 }
 async function mercadoWM(tipo,symbol=""){
   if(tipo==="fx"){
@@ -3275,7 +3370,7 @@ inicializarTema();
 carregarStatusCotacoes();
 atualizar();
 abrirView(
-  location.hash === "#demonstrativos" ? "demonstrativos" : location.hash === "#imposto-de-renda" ? "imposto-de-renda" : location.hash === "#dividendos" ? "dividendos" : location.hash === "#renda-passiva"
+  location.hash === "#reservas"?"reservas":location.hash === "#demonstrativos" ? "demonstrativos" : location.hash === "#imposto-de-renda" ? "imposto-de-renda" : location.hash === "#dividendos" ? "dividendos" : location.hash === "#renda-passiva"
     ? "renda-passiva"
     : location.hash === "#movimentacoes"
       ? "movimentacoes"
