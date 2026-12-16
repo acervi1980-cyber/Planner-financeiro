@@ -21,13 +21,38 @@ function painelIR(ativos, hoje, chave, abrir) {
       ["Proventos registrados",["Data","Ativo","Moeda","Corretora","Evento","Crédito registrado"],r.creditos]
     ];
     id("periodoIR").textContent=(r.fim.endsWith("12-31")?"Até ":"Ano em andamento · até ")+data(r.fim);
-    id("resumoIR").textContent=r.posicoes.length+" ativos na revisão · "+r.pendencias.length+" com pendências · "+r.operacoes.length+" operações";
-    id("avisoIR").textContent=r.creditos.length?"Créditos lançados por moeda · "+[...new Set(r.creditos.map(c=>c[2]))].map(m=>m+" "+r.creditos.filter(c=>c[2]===m).reduce((s,c)=>s+c[5],0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})).join(" · "):"Sem créditos registrados no período. Confira os extratos. Isso não significa que não houve pagamentos.";
+    const pos=Fiscal.posicoesContador(ativos,r.fim,hoje);
+    const cabecalho=["Ativo","Classe","CNPJ / ID","Moeda","Quantidade","PM","Custo"];
+    const tituloPosicao=(r.fim===hoje?"Posição cadastrada em ":"Posição histórica reconstruída em ")+data(r.fim);
+    const nota=[pos.incompletas?("Relatório parcial. "+pos.incompletas+" posição(ões) sem base suficiente ficaram fora da tabela."):"",
+      pos.semId?pos.semId+" CNPJ(s) a completar.":"",
+      "Valores na moeda original. Custo calculado pelo PM disponível. Confira os informes e a conversão fiscal antes de declarar."].filter(Boolean).join(" ");
+    id("resumoIR").textContent=tituloPosicao+" · "+pos.linhas.length+" ativos";
+    id("avisoIR").textContent=nota;
+    const registros=[cabecalho,...pos.linhas];
+    const tabelaPos=document.createElement("table");
+    for(const [i,linha] of registros.entries()){
+      const tr=tabelaPos.insertRow();
+      for(const [j,c] of linha.entries()){
+        const cel=document.createElement(i?"td":"th");
+        cel.textContent=typeof c==="number"?c.toLocaleString("pt-BR",{minimumFractionDigits:j>=5?2:0,maximumFractionDigits:j===6?2:8}):c;
+        tr.append(cel);
+      }
+    }
+    id("posicoesIR").replaceChildren(tabelaPos);
+    id("baixarContador").onclick=()=>{
+      const arquivo=Fiscal.csv([[tituloPosicao],[nota],[],...registros]);
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([arquivo],{type:"text/csv;charset=utf-8"}));
+      link.download="Planner-posicoes-"+r.fim+".csv";link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+    id("irInterno").textContent="Revisão interna · "+r.pendencias.length+" pendências · "+r.operacoes.length+" operações";
     id("gruposIR").replaceChildren();
     const linhas=[["Planner · Conferência parcial",ano.value,data(r.fim)],[id("avisoIR").textContent],["Valores em moeda original. Confira com os informes. Não calcula imposto."]];
     for(const [titulo,colunas,dados] of grupos){
       const detalhes=document.createElement("details");
-      detalhes.open=titulo.startsWith("Pendências") && dados.length>0;
+      detalhes.open=false;
       const resumo=document.createElement("summary");
       resumo.textContent=titulo+" ("+dados.length+")";
       detalhes.append(resumo);
@@ -70,9 +95,17 @@ function painelIR(ativos, hoje, chave, abrir) {
   id("imprimirIR").onclick=()=>window.print();
   desenhar();
 }
-let fechadosIR=[];
-window.addEventListener("beforeprint",()=>{
-  fechadosIR=[...document.querySelectorAll("#gruposIR details:not([open])")];
-  fechadosIR.forEach(d=>d.open=true);
-});
-window.addEventListener("afterprint",()=>fechadosIR.forEach(d=>d.open=false));
+async function consultarCNPJs(lista){
+  const faltam=lista.filter(a=>a.q>0&&a.m==="BRL"&&["Ação","FII","ETF Brasil"].includes(a.c)&&!a.idFiscal);
+  const encontrados=[];
+  for(const a of faltam){
+    const symbol=a.tickerMercado||a.t;
+    try{
+      const r=await fetch("/.netlify/functions/cnpj?"+new URLSearchParams({symbol,kind:a.c==="FII"?"fii":"stock"}),{signal:AbortSignal.timeout(9000)});
+      if(!r.ok)continue;
+      const d=await r.json(),cnpj=Fiscal.formatarCNPJ(d.cnpj);
+      if(d.symbol===symbol&&cnpj)encontrados.push({a,cnpj,symbol});
+    }catch{}
+  }
+  return encontrados;
+}

@@ -14,3 +14,10 @@
  #viewIR tr{break-inside:avoid}
  #viewIR .rolarIR button.details-button{display:inline!important;color:#111;background:none}
 }
+#posicoesIR.rolarIR{max-height:none}
+#posicoesIR td:nth-child(n+5),#posicoesIR th:nth-child(n+5){text-align:right}
+@media print{
+ #viewIR .internoIR,#viewIR .panel-header{display:none!important}
+ #posicoesIR table{width:100%;font-size:8pt}
+ #posicoesIR table td,#posicoesIR table th{min-width:0;font-size:8pt;white-space:normal;overflow-wrap:anywhere}
+}

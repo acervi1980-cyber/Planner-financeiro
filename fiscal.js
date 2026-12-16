@@ -61,7 +61,7 @@ const Fiscal = (() => {
         houve=true;
         const base=[m.data,a.t,a.m,m.corretora||a.corretora||"Não informada"];
         if(m.tipo==="rendimento") {
-          creditos.push([...base,eventos.get(m.proventoId)||"A classificar",m.preco]);
+          creditos.push([...base,eventos.get(m.proventoId)||m.natureza||"A classificar",m.preco]);
         } else if(!m.observacao?.startsWith("Posição inicial migrada")) {
           operacoes.push([...base,m.tipo,m.q,m.preco,arred(m.q*m.preco)]);
         }
@@ -95,6 +95,35 @@ const Fiscal = (() => {
       return '"'+s.replaceAll('"','""')+'"';
     }).join(";")).join("\r\n");
   }
-  return {revisar,anual,csv,posicao};
+  function formatarCNPJ(v){
+    const d=String(v||"").replace(/[.\/-]/g,"");
+    if(!/^\d{14}$/.test(d)||/^(\d)\1+$/.test(d))return "";
+    for(const n of [12,13]){
+      let s=0;
+      for(let i=0;i<n;i++)s+=Number(d[i])*((n-1-i)%8+2);
+      if((11-s%11)%11%10!==Number(d[n]))return "";
+    }
+    return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,"$1.$2.$3/$4-$5");
+  }
+  function posicoesContador(lista,fim,hoje){
+    const atual=fim===hoje,linhas=[];
+    let incompletas=0,semId=0;
+    for(const {a,motivos} of revisar(lista,hoje)){
+      const pos=atual?{q:a.q,custo:a.p>0?a.q*a.p:null}:posicao(a,fim);
+      if(!atual&&motivos.length){
+        if(a.movimentacoes?.some(m=>!m.data||m.data<=fim)||!a.movimentacoes?.length)incompletas++;
+        continue;
+      }
+      if(pos.q===0)continue;
+      if(pos.q<0||pos.custo===null){incompletas++;continue}
+      const nacional=a.m==="BRL"&&["Ação","FII","ETF Brasil"].includes(a.c);
+      const id=nacional?formatarCNPJ(a.idFiscal):a.idFiscal;
+      if(nacional&&!id)semId++;
+      linhas.push([a.tickerMercado||a.t,a.c,id||(nacional?"Não informado":"—"),a.m,pos.q,arred(pos.custo/pos.q),Math.round((pos.custo+1e-9)*100)/100]);
+    }
+    linhas.sort((a,b)=>a[1].localeCompare(b[1])||a[0].localeCompare(b[0]));
+    return {linhas,incompletas,semId};
+  }
+  return {revisar,anual,csv,posicao,formatarCNPJ,posicoesContador};
 })();
 if(typeof module!=="undefined") module.exports=Fiscal;

@@ -11,6 +11,24 @@ const dia=(segundos,zona)=>new Intl.DateTimeFormat("sv-SE",{timeZone:zona}).form
 export async function handler(event) {
   if(event.httpMethod!=="GET")return resposta(405,{});
   const {symbol="",tipo=""}=event.queryStringParameters||{};
+  if(tipo==="btc"){
+    if(symbol!=="BTC-BRL")return resposta(400,{});
+    const valido=(valor,ts)=>Number.isFinite(valor)&&valor>0&&Number.isFinite(ts)&&
+      Date.now()-ts*1000<3600000&&ts*1000<=Date.now()+60000;
+    const preco=(valor,ts,fonte)=>resposta(200,{ticker:symbol,moeda:"BRL",valor,
+      data:dia(ts,"America/Sao_Paulo"),fonte});
+    try{
+      const {bitcoin}=await consultar("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=brl&include_last_updated_at=true");
+      if(valido(bitcoin.brl,bitcoin.last_updated_at))return preco(bitcoin.brl,bitcoin.last_updated_at,"CoinGecko");
+    }catch{}
+    try{
+      const r=await consultar("https://query1.finance.yahoo.com/v8/finance/chart/BTC-BRL?interval=5m&range=1d");
+      const m=r.chart.result[0].meta;
+      if(m.symbol===symbol&&m.currency==="BRL"&&valido(m.regularMarketPrice,m.regularMarketTime))
+        return preco(m.regularMarketPrice,m.regularMarketTime,"Yahoo Finance");
+    }catch{}
+    return resposta(502,{error:"BTC/BRL sem cotação recente."});
+  }
   const cambio=tipo==="fx", londres=tipo==="lse", brasil=tipo==="br";
   if(!["fx","lse","br","us"].includes(tipo)||(!cambio&&!/^[A-Z0-9][A-Z0-9.-]{0,13}$/.test(symbol)))return resposta(400,{});
   if(londres&&!["SMH.L","CSPX.L","CNDX.L","SEMI.L"].includes(symbol))return resposta(400,{});

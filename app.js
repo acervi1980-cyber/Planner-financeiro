@@ -214,6 +214,7 @@ function normalizarMovimentacao(movimentacao) {
   if (tipo === "rendimento" && precoMov <= 0) return null;
 
   return {
+    natureza:["DIVIDENDO","JCP","RENDIMENTO FII"].includes(movimentacao.natureza)?movimentacao.natureza:"",
     proventoId: String(movimentacao.proventoId || ""),
     id: String(movimentacao.id || criarId()),
     tipo,
@@ -1733,10 +1734,10 @@ function unirProventos(anteriores, novos) {
 function linhasDividendos(lista, hoje) {
   const linhas = [];
   for (const a of lista) {
-    if(a.pendenciaSaldo || (a.saldoAntesEncerramento && !a.q))continue;
+    const ignorarEventos=a.pendenciaSaldo || (a.saldoAntesEncerramento && !a.q);
     const creditos = (a.movimentacoes || []).filter(m => m.tipo === "rendimento" && m.data && m.data <= hoje);
     const livres = new Set(creditos);
-    const eventos = unirProventos([], a.dividendosImportados || []);
+    const eventos = ignorarEventos ? [] : unirProventos([], a.dividendosImportados || []);
     const saldoHistorico=(a.movimentacoes||[]).filter(m=>m.data&&m.data<=hoje).reduce((s,m)=>s+(m.tipo==="compra"?m.q:m.tipo==="venda"?-m.q:0),0)+(a.ajustes||[]).filter(e=>e.data<=hoje).reduce((s,e)=>s+e.delta,0);
     const divergente=Math.abs(saldoHistorico-a.q)>1e-6;
     for (const e of eventos) {
@@ -1772,6 +1773,82 @@ function conciliar(linha, valor, id, hoje) {
     corretora:a.corretora || "",observacao:e.label+" · Dados B3",proventoId:chave}];
 }
 
+function totaisCreditos(linhas,desde,ate){
+  let recebido=0,estimado=0,previsto=0,n=0;
+  for(const l of linhas){
+    if(!l.data||l.data<desde||l.data>ate)continue;
+    if(l.mov){recebido+=Math.round(l.mov.preco*100);n++}
+    else if(l.estado==="A conferir")estimado+=Math.round(l.estimado*100);
+    else if(l.estado==="Previsto")previsto+=Math.round(l.estimado*100);
+  }
+  return {recebido:n?recebido/100:null,estimado:estimado/100,previsto:previsto/100,n};
+}
+
+function prepararCreditos(lista,texto,hoje){
+  const copia=lista.map(a=>({...a,movimentacoes:[...a.movimentacoes]}));
+  let novos=0,ignorados=0;
+  const totais={BRL:0,USD:0};
+  for(const linha of texto.trim().split(/\n/)){
+    if(!linha.trim())continue;
+    const [dia,t,natureza,valor,extra]=linha.trim().toUpperCase().split(/[;\s]+/);
+    const data=dia.includes("/")?dia.split("/").reverse().join("-"):dia;
+    const tipo=new Map([["DIV","DIVIDENDO"],["DIVIDENDO","DIVIDENDO"],["JCP","JCP"],["FII","RENDIMENTO FII"],["OUTRO",""]]).get(natureza);
+    const preco=Number(valor?.replace(",","."));
+    if(extra||tipo===undefined||!validarData(data)||!Number.isFinite(Date.parse(data))||new Date(data).toISOString().slice(0,10)!==data||
+       data>hoje||!/^\d+([.,]\d{1,2})?$/.test(valor||"")||!(preco>0&&Number.isSafeInteger(Math.round(preco*100))))
+      throw Error("Confira a data, natureza e valor de "+(t||"cada crédito")+".");
+    const candidatos=copia.filter(a=>a.t===t||a.tickerMercado===t||Patrimonio.lse(a)===t);
+    if(candidatos.length!==1)throw Error("Ticker ausente ou ambíguo: "+t);
+    const a=candidatos[0];
+    const eventos=a.dividendosImportados||[];
+    const rotulo=e=>e.label==="RENDIMENTO"&&a.c==="FII"?"RENDIMENTO FII":e.label;
+    const existe=a.movimentacoes.some(m=>{
+      if(m.tipo!=="rendimento"||m.data!==data||Math.abs(m.preco-preco)>0.0049)return false;
+      const e=eventos.find(e=>chaveProvento(e)===m.proventoId);
+      const nome=e?rotulo(e):m.natureza;
+      return !nome||!tipo||nome===tipo;
+    });
+    if(existe){ignorados++;continue}
+    const possiveis=unirProventos([],eventos).filter(e=>e.paymentDate===data&&rotulo(e)===tipo&&
+      !a.movimentacoes.some(m=>m.proventoId===chaveProvento(e)));
+    a.movimentacoes.push({id:criarId(),tipo:"rendimento",data,q:0,preco,natureza:tipo,
+      proventoId:possiveis.length===1?chaveProvento(possiveis[0]):"",observacao:"Crédito informado por extrato",corretora:a.corretora||""});
+    totais[a.m]+=Math.round(preco*100);
+    novos++;
+  }
+  if(!novos)throw Error("Nenhum crédito novo. Possíveis duplicatas: "+ignorados);
+  return {copia,novos,ignorados,totais};
+}
+
+document.getElementById("abrirCreditos").onclick=()=>document.getElementById("loteCreditos").showModal();
+document.getElementById("revisarCreditos").onclick=()=>{
+  try{
+    const r=prepararCreditos(ativos,document.getElementById("dadosCreditos").value,diaBrasil());
+    dadosImportacaoPendentes=r.copia;
+    serieImportacao=serieMercado;
+    document.getElementById("textoImportacao").textContent=r.novos+" créditos a registrar · "+
+      Object.entries(r.totais).filter(([,v])=>v).map(([m,v])=>formatarMoeda(v/100,m)).join(" · ")+
+      ". Possíveis duplicatas ignoradas: "+r.ignorados+". Confirme apenas se os valores líquidos conferem com o extrato.";
+    document.getElementById("loteCreditos").close();
+    modalImportacao.showModal();
+  }catch(e){document.getElementById("erroCreditos").textContent=e.message}
+};
+document.getElementById("buscarCNPJ").onclick=async ev=>{
+  const botao=ev.currentTarget;
+  botao.disabled=true;botao.textContent="Consultando…";
+  try{
+    const resultados=(await consultarCNPJs(ativos)).filter(x=>ativos.includes(x.a)&&!x.a.idFiscal&&(x.a.tickerMercado||x.a.t)===x.symbol);
+    if(!resultados.length)return mostrarToast("Nenhum CNPJ novo encontrado. Confira o informe ou a disponibilidade da brapi.");
+    if(!window.confirm("Confira os CNPJs da brapi antes de salvar.\n"+resultados.map(x=>x.symbol+" · "+x.cnpj).join("\n")))return;
+    for(const x of resultados)x.a.idFiscal=x.cnpj;
+    try{salvarLocalmente()}catch{
+      for(const x of resultados)x.a.idFiscal="";
+      return mostrarToast("Não foi possível salvar. Recarregue a página.","error");
+    }
+    atualizar();
+  }finally{botao.disabled=false;botao.textContent="Buscar CNPJs"}
+};
+
 function renderizarDividendosReais() {
   if (!tabelaDividendosReais) return;
   const hoje = diaBrasil();
@@ -1779,26 +1856,33 @@ function renderizarDividendosReais() {
   const moeda=campoWM("moedaAgenda").value||"BRL";
   const carteiraMoeda=ativos.filter(a=>a.m===moeda);
   const linhas = linhasDividendos(carteiraMoeda, hoje);
-  const revisar=carteiraMoeda.filter(a=>Math.abs(Patrimonio.saldo(a,hoje)-a.q)>1e-6);
-  campoWM("revisarSaldo").textContent=revisar.length?"Posições com histórico divergente: "+revisar.map(a=>a.t).join(", ")+". Confira os eventos antes de usar as estimativas.":"";
+  const revisar=carteiraMoeda.filter(a=>a.q>0&&a.c!=="Reserva de valor"&&a.dividendosImportados?.length&&Math.abs(Patrimonio.saldo(a,hoje)-a.q)>1e-6);
+  campoWM("revisarSaldo").textContent=revisar.length?"Para estimar proventos passados, confira os eventos de "+revisar.map(a=>a.t).join(", ")+".":"";
 
   const busca = document.getElementById("tickerProvento").value.trim().toUpperCase();
   const visiveis = calendarioWM(linhas,hoje,moeda,busca);
-  const soma = desde => linhas.reduce((s,l) => s + (l.mov && l.data >= desde ? Math.round(l.mov.preco*100) : 0),0)/100;
   const inicio = new Date(hoje+"T12:00:00Z");
   inicio.setUTCMonth(inicio.getUTCMonth()-11,1);
   const reais = v => formatarMoeda(v,moeda);
-  document.getElementById("anoProvento").textContent = "Recebido em "+ano;
-  dividendosAnoAtual.textContent = reais(soma(ano+"-01-01"));
-  dividendos12Meses.textContent = reais(soma(inicio.toISOString().slice(0,10)));
-  dividendosTotal.textContent = reais(soma(""));
-  dividendosTotalDetalhe.textContent = linhas.filter(l=>l.mov).length+" créditos · "+moeda;
+  const selecionado=campoWM("anoAgenda").value||ano;
+  const filtradas=filtrarRenda(linhas,busca);
+  const periodo=totaisCreditos(filtradas,selecionado+"-01-01",selecionado+"-12-31");
+  const doze=totaisCreditos(filtradas,inicio.toISOString().slice(0,10),hoje);
+  const todos=totaisCreditos(filtradas,"",hoje);
+  const exibir=(campo,detalhe,r)=>{
+    campo.textContent=r.recebido===null?"Sem registro":reais(r.recebido);
+    detalhe.textContent=r.n+" crédito(s) · "+moeda+(r.estimado?" · A conferir "+reais(r.estimado):"")+(r.previsto?" · Previsto "+reais(r.previsto):"");
+  };
+  campoWM("anoProvento").textContent="Recebido em "+selecionado;
+  exibir(dividendosAnoAtual,campoWM("detalheAno"),periodo);
+  exibir(dividendos12Meses,campoWM("detalheDoze"),doze);
+  exibir(dividendosTotal,dividendosTotalDetalhe,todos);
   dividendosVazios.hidden = !!visiveis.length;
   dividendosVazios.querySelector("strong").textContent = linhas.length ? "Sem resultados para os filtros" : "Nenhum provento para exibir";
   document.getElementById("pendenciasProvento").textContent = linhas.filter(l=>l.estado==="A conferir").length+" a conferir · "+
     linhas.filter(l=>l.estado==="Previsto").length+" previstos";
   tabelaDividendosReais.innerHTML = visiveis.map(({a,e,mov,data,qtd,estimado,estado},i) => `
-    <tr><td>${formatarData(data)}</td><td><strong>${escaparHtml(a.t)}</strong><br>${escaparHtml(e?.label || "Lançamento")}</td>
+    <tr><td>${formatarData(data)}</td><td><strong>${escaparHtml(a.t)}</strong><br>${escaparHtml(e?.label || mov?.natureza || "Lançamento")}</td>
     <td>${formatarData(e?.lastDatePrior)}<br>${qtd == null ? "—" : qtd.toLocaleString("pt-BR")+" un."}</td>
     <td>${e ? e.rate.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:10}) : "—"}</td>
     <td>${estimado == null ? "—" : reais(estimado)}</td><td><strong>${mov ? reais(mov.preco) : "—"}</strong></td>
@@ -2013,7 +2097,7 @@ async function atualizarDividendosAutomaticos() {
       dividendsStatusText.textContent = erros.slice(0, 2).join(" · ");
     }
   } else {
-    dividendsStatusTitle.textContent = `${eventosImportados} provento(s) importado(s)`;
+    dividendsStatusTitle.textContent = `${eventosImportados} anúncios de proventos consultados`;
     dividendsStatusText.textContent = `${atualizados} ativos consultados. Exterior por data ex para DY. Confira os créditos no extrato.`;
   }
 }
@@ -2087,6 +2171,7 @@ function preencherSelectMovimentacoes(ativoSelecionadoId = "") {
 
 function atualizarCamposMovimentacao() {
   const rendimento = movTipo.value === "rendimento";
+  document.getElementById("tipoCredito").hidden=!rendimento;
   movQuantidadeGrupo.hidden = rendimento;
   movQuantidade.required = !rendimento;
   movPrecoLabel.textContent = rendimento ? "Valor recebido" : "Preço por unidade";
@@ -2214,6 +2299,10 @@ function atualizarMovimentacoes() {
   });
 }
 
+function taxaReferencia(cambio,erro,hoje){
+  const dias=(Date.parse(hoje)-Date.parse(cambio?.data))/86400000;
+  return !erro && dias>=0 && dias<=7 && Number.isFinite(cambio?.valor)&&cambio.valor>0?cambio.valor:null;
+}
 function renderizarReservas(){
   const lista=ativos.filter(a=>a.q>0&&a.c==="Reserva de valor");
   const painel=document.getElementById("listaReservas");
@@ -2224,13 +2313,15 @@ function renderizarReservas(){
     const dinheiro=v=>v>0?formatarMoeda(v,a.m):"—";
     const campos=[
       ["Quantidade",a.q.toLocaleString("pt-BR",{maximumFractionDigits:10})],
-      ["Preço médio",dinheiro(a.p)],["Cotação informada",dinheiro(a.cot)],
+      ["Preço médio",dinheiro(a.p)],[a.cotPendente?"Última cotação salva":"Cotação",dinheiro(a.cot)],
       ["Valor atualizado",dinheiro(a.q*a.cot)],["Aporte total",dinheiro(a.q*a.p)],
       ["Variação",a.p>0&&a.cot>0?formatarPercentual((a.cot/a.p-1)*100):"—"]
     ];
+    const fx=taxaReferencia(cambioWM,falhaFX,diaBrasil());
+    if(a.m==="BRL")campos.splice(3,0,["Equivalente em dólar",fx&&a.cot>0?formatarMoeda(a.q*a.cot/fx,"USD"):"Câmbio ou cotação pendente"]);
     cartao.innerHTML=`<h3>${escaparHtml(a.t)} · ${escaparHtml(a.corretora||a.m)}</h3>
       <div class="triCards">${campos.map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join("")}</div>
-      <p>${escaparHtml(a.fonteCot||"Cotação manual")} · Incluída no patrimônio. Aporte calculado pela quantidade × PM.</p>
+      <p>${escaparHtml(a.fonteCot||"Cotação manual")} · Incluída no patrimônio. Aporte calculado pela quantidade × PM. ${fx&&a.m==="BRL"?"Conversão de "+formatarData(cambioWM.data)+" a R$ "+fx.toLocaleString("pt-BR",{maximumFractionDigits:6})+" por dólar.":""}</p>
       <button type="button" class="secondary">Editar reserva</button>`;
     cartao.querySelector("button").onclick=()=>abrirModalEdicao(a.id);
     painel.append(cartao);
@@ -2610,13 +2701,17 @@ async function listaB3(){
   return new Map(stocks.filter(x=>Number.isFinite(x.close)&&x.close>0).map(x=>[x.stock,x.close]));
 }
 
+function reservasBTC(){
+  return ativos.filter(a=>a.q>0&&a.c==="Reserva de valor"&&a.m==="BRL"&&["BTC","BITCOIN"].includes(a.t));
+}
 async function atualizarCotacoes() {
   if (!btnAtualizarCotacoes || btnAtualizarCotacoes.disabled) return;
 
-  atualizarFX();
+  const consultaFX=atualizarFX();
   const ativosB3 = ativosElegiveisBrapi();
   const ativosInternacionais = ativosElegiveisFinnhub();
-  if (!ativosB3.length && !ativosInternacionais.length) {
+  const reservas=reservasBTC();
+  if (!ativosB3.length && !ativosInternacionais.length && !reservas.length) {
     quotesStatusPanel.classList.remove("is-success", "is-loading", "is-error");
     quotesStatusIcon.textContent = "i";
     quotesStatusTitle.textContent = "Nenhum ativo elegível para atualizar";
@@ -2635,7 +2730,8 @@ async function atualizarCotacoes() {
   quotesStatusText.textContent = `Consultando ${ativosB3.length} ativo(s) da B3 e ${ativosInternacionais.length} ativo(s) internacional(is)...`;
   quotesStatusTime.textContent = "Em andamento";
 
-  for(const a of [...ativosB3,...ativosInternacionais])a.cotPendente=true;
+  for(const a of [...ativosB3,...ativosInternacionais,...reservas])a.cotPendente=true;
+  const precoBTC=reservas.length?mercadoWM("btc","BTC-BRL").catch(()=>null):null;
   let atualizadosB3 = 0;
   let atualizadosInternacionais = 0;
   const falhas = [];
@@ -2720,27 +2816,37 @@ async function atualizarCotacoes() {
     }
   }
 
+  const [btc]=await Promise.all([precoBTC,consultaFX]);
+  let atualizadosBTC=0;
+  for(const a of reservas){
+    if(!btc){falhas.push("BTC sem cotação recente");continue}
+    a.cot=btc.valor;
+    a.cotPendente=false;
+    a.fonteCot=btc.fonte+" · "+formatarData(btc.data);
+    atualizadosBTC++;
+  }
   apresentarTotal();
-  const totalAtualizados = atualizadosB3 + atualizadosInternacionais;
+  const totalAtualizados = atualizadosB3 + atualizadosInternacionais + atualizadosBTC;
   if (totalAtualizados > 0) {
     const agora = new Date().toISOString();
     localStorage.setItem(QUOTES_STATUS_KEY, agora);
-    if([...ativosB3,...ativosInternacionais].every(a=>ativos.includes(a))){
-      serieMercado=registrarMercado(serieMercado,ativos,diaBrasil());
+    if([...ativosB3,...ativosInternacionais,...reservas].every(a=>ativos.includes(a))){
+      serieMercado=registrarMercado(serieMercado,ativos,diaBrasil(),taxaReferencia(cambioWM,falhaFX,diaBrasil()));
       localStorage.setItem("planner-serie-v1",JSON.stringify(serieMercado));
     }
     atualizar();
     quotesStatusPanel.classList.remove("is-loading", "is-error");
     quotesStatusPanel.classList.add("is-success");
     quotesStatusIcon.textContent = "✓";
-    quotesStatusTitle.textContent = `${totalAtualizados} de ${ativosB3.length + ativosInternacionais.length} ${totalAtualizados === 1 ? "cotação atualizada" : "cotações atualizadas"}`;
+    quotesStatusTitle.textContent = `${totalAtualizados} de ${ativosB3.length + ativosInternacionais.length + reservas.length} ${totalAtualizados === 1 ? "cotação atualizada" : "cotações atualizadas"}`;
     const partes = [`Brasil: ${atualizadosB3}`, `Internacional: ${atualizadosInternacionais}`];
+    if(reservas.length)partes.push("BTC: "+atualizadosBTC);
     if (naoEncontrados.length) partes.push(`sem cotação: ${naoEncontrados.join(", ")}`);
     if (ambiguos.length) partes.push(`escolha o ticker: ${ambiguos.join("; ")}`);
     if (falhas.length) partes.push(`falhas em ${falhas.length} consulta(s) • preços anteriores sinalizados`);
     quotesStatusText.textContent = partes.join(" · ");
     quotesStatusTime.textContent = formatarDataHoraCotacoes(agora);
-    mostrarToast(`${totalAtualizados} cotações atualizadas (B3 + internacional).`);
+    mostrarToast(`${totalAtualizados} cotações atualizadas.`);
   } else {
     atualizar();
     quotesStatusPanel.classList.remove("is-loading", "is-success");
@@ -2774,7 +2880,7 @@ async function atualizarCotacoesAutomaticamente({ forcar = false } = {}) {
 
   const ativosB3 = ativosElegiveisBrapi();
   const ativosInternacionais = ativosElegiveisFinnhub();
-  if (!ativosB3.length && !ativosInternacionais.length) return;
+  if (!ativosB3.length && !ativosInternacionais.length && !reservasBTC().length) return;
 
   if (!forcar && ultimaCotacaoAindaRecente()) return;
 
@@ -2993,6 +3099,7 @@ formMovimentacao.addEventListener("submit", (evento) => {
     q: qtd,
     preco,
     corretora: movCorretora.value.trim(),
+    natureza:tipo==="rendimento"?document.getElementById("naturezaCredito").value:"",
     observacao: movObservacao.value.trim()
   };
 
@@ -3222,7 +3329,9 @@ function apresentarTotal(){
   ].filter(Boolean).join(" • ");
   campoWM("barraGlobal").innerHTML=r.grupos.map((g,i)=>`<span style="background:${paletaWM[i]};width:${100*g.peso}%"></span>`).join("");
   campoWM("gruposGlobal").innerHTML=r.grupos.map((g,i)=>`<div><i style="background:${paletaWM[i]}"></i>${g.nome}<b>${g.peso==null?"—":formatarPercentual(100*g.peso)}</b>${dinheiroWM(g.convertido)}${g.moeda==="USD"?" · "+dinheiroWM(g.valor,"USD"):""}</div>`).join("");
-  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. ETFs irlandeses em dólar estão em Europa. Reservas cadastradas estão incluídas.";
+  const btc=reservasBTC(),taxa=taxaReferencia(cambioWM,falhaFX,diaBrasil());
+  const equiv=btc.length&&taxa&&btc.every(a=>a.cot>0)?dinheiroWM(btc.reduce((s,a)=>s+a.q*a.cot,0)/taxa,"USD"):"";
+  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. ETFs irlandeses em dólar estão em Europa. Reservas cadastradas estão incluídas."+(equiv?" BTC equivalente a "+equiv+" (já incluído em reais).":"");
 }
 async function mercadoWM(tipo,symbol=""){
   if(tipo==="fx"){
@@ -3240,7 +3349,7 @@ async function mercadoWM(tipo,symbol=""){
   const d=await r.json();
   if(!Number.isFinite(Date.parse(d.data))||d.data>diaBrasil()||Date.now()-Date.parse(d.data)>8*86400000)throw Error("Data de mercado inválida");
   if(tipo!=="fx" && d.ticker!==(tipo==="br"?symbol+".SA":symbol))throw Error("Ticker divergente");
-  if(!(d.valor>0)||!Number.isFinite(d.valor)||!validarData(d.data)||d.moeda!==(["fx","br"].includes(tipo)?"BRL":"USD"))throw Error("Preço ou moeda inválida");
+  if(!(d.valor>0)||!Number.isFinite(d.valor)||!validarData(d.data)||d.moeda!==(["fx","br","btc"].includes(tipo)?"BRL":"USD"))throw Error("Preço ou moeda inválida");
   return d;
 }
 function atualizarFX(){
@@ -3250,7 +3359,7 @@ function atualizarFX(){
     cambioWM={valor,data,fonte};falhaFX=false;
     localStorage.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
   }).catch(()=>{falhaFX=true}).finally(()=>{
-    pedindoFX=null;campoWM("fxBotao").disabled=false;apresentarTotal();atualizarRendaPassiva();
+    pedindoFX=null;campoWM("fxBotao").disabled=false;if(!campoWM("viewReservas").hidden)renderizarReservas();apresentarTotal();atualizarRendaPassiva();
   });
   return pedindoFX;
 }
@@ -3267,18 +3376,20 @@ function calendarioWM(linhas,hoje,moeda,busca){
   const anos=[...new Set([anoAtual,...linhas.map(l=>l.data?.slice(0,4)).filter(Boolean)])].sort().reverse();
   const ano=selecionarWM("anoAgenda",anos.map(y=>[y,y]),anoAtual);
   const cat=campoWM("categoriaAgenda").value;
-  const rotulo=l=>l.e?.label||"Lançamento";
+  const rotulo=l=>l.e?.label||l.mov?.natureza||"Lançamento";
   const tipo=selecionarWM("tipoAgenda",[["","Todos os tipos"],...[...new Set(linhas.map(rotulo))].sort().map(t=>[t,t])],"");
-  const grupo=linhas.filter(l=>(!cat||l.a.c===cat)&&(!tipo||rotulo(l)===tipo)&&l.a.t.toUpperCase().includes(busca));
+  const grupo=filtrarRenda(linhas,busca);
   const serie=Patrimonio.meses(grupo,ano);
   const cores=["#28a880","#e6b14b","#629ada"],chaves=["confirmado","pendente","previsto"];
+  const somenteCreditos=campoWM("apenasRecebidos").checked;
+  if(somenteCreditos)for(const m of serie){m.pendente=0;m.previsto=0}
   const total=m=>m.confirmado+m.pendente+m.previsto;
   const max=Math.max(1,...serie.map(total));
   const fmt=v=>dinheiroWM(v,moeda);
-  const nomes=["Registrado","A conferir","Previsto"],meses="Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ");
-  campoWM("legendaAgenda").innerHTML=chaves.map((k,i)=>`<span><i style="background:${cores[i]}"></i>${nomes[i]} · <strong>${fmt(serie.reduce((s,m)=>s+m[k],0))}</strong></span>`).join("");
+  const nomes=["Recebido","A conferir","Previsto"],meses="Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ");
+  campoWM("legendaAgenda").innerHTML=chaves.slice(0,somenteCreditos?1:3).map((k,i)=>`<span><i style="background:${cores[i]}"></i>${nomes[i]} · <strong>${fmt(serie.reduce((s,m)=>s+m[k],0))}</strong></span>`).join("");
   campoWM("trimestres").innerHTML=Patrimonio.trimestres(serie).map((valor,i)=>
-    `<span>${i+1}º tri · ${ano}<strong>${fmt(valor)}</strong></span>`).join("");
+    `<span>${i+1}º tri · ${ano}<strong>${valor?fmt(valor):"Sem registro"}</strong></span>`).join("");
   campoWM("serieAgenda").innerHTML=serie.map((m,i)=>{
     const id=String(i+1).padStart(2,"0");
     const dica=chaves.map((k,j)=>nomes[j]+" "+fmt(m[k])).join(" · ");
@@ -3288,8 +3399,9 @@ function calendarioWM(linhas,hoje,moeda,busca){
   const agenda=grupo.filter(l=>l.estado==="Previsto").sort((a,b)=>a.data.localeCompare(b.data));
   campoWM("agenda").innerHTML=agenda.length?agenda.slice(0,6).map(l=>`<div>${formatarData(l.data)} · ${escaparHtml(l.a.t)}<br>${escaparHtml(rotulo(l))} · <strong>${fmt(l.estimado)}</strong></div>`).join(""):"Sem pagamentos futuros com data e posição confirmadas.";
   const filtro=campoWM("filtroProvento").value;
-  return grupo.filter(l=>(!l.data?!mesWM:l.data.startsWith(ano+(mesWM?"-"+mesWM:"")))&&(!filtro||(filtro==="creditos"?l.mov:filtro===l.estado)));
+  return grupo.filter(l=>(!somenteCreditos||l.mov)&&(!l.data?!mesWM:l.data.startsWith(ano+(mesWM?"-"+mesWM:"")))&&(!filtro||(filtro==="creditos"?l.mov:filtro===l.estado)));
 }
+campoWM("apenasRecebidos").onchange=renderizarDividendosReais;
 for(const id of ["moedaAgenda","anoAgenda","tipoAgenda","categoriaAgenda","filtroProvento"])campoWM(id).onchange=()=>{
   if(id==="moedaAgenda"){campoWM("categoriaAgenda").value="";campoWM("tipoAgenda").value=""}
   mesWM="";renderizarDividendosReais();
@@ -3366,6 +3478,7 @@ async function proventosUSD(a){
   const eventos=d.distribuicoes.filter(e=>e.ex>de&&e.ex<=hoje);
   return {dividends:[],porUnidade12m:eventos.length?eventos.reduce((s,e)=>s+e.valor,0):null};
 }
+document.getElementById("pdfCliente").onclick=abrirCliente;
 inicializarTema();
 carregarStatusCotacoes();
 atualizar();
@@ -3392,3 +3505,8 @@ function sincronizarDia(){
 window.setTimeout(sincronizarDia,3000);
 window.setInterval(sincronizarDia,900000);
 
+
+function filtrarRenda(linhas,busca){
+  const cat=campoWM("categoriaAgenda").value,tipo=campoWM("tipoAgenda").value;
+  return linhas.filter(l=>(!cat||l.a.c===cat)&&(!tipo||(l.e?.label||l.mov?.natureza||"Lançamento")===tipo)&&l.a.t.toUpperCase().includes(busca));
+}

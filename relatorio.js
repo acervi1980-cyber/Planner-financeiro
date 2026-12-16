@@ -84,15 +84,21 @@ function mostrarRelatorio(lista,hoje) {
 
 function serieValida(pontos){
   return (Array.isArray(pontos)?pontos:[]).filter(p=>p&&/^\d{4}-\d\d-\d\d$/.test(p.data)&&
-    ["BRL","USD"].includes(p.moeda)&&Number.isFinite(p.valor)&&p.valor>0&&Number.isInteger(p.n)&&p.n>0)
+    ["BRL","USD","TOTAL"].includes(p.moeda)&&Number.isFinite(p.valor)&&p.valor>0&&Number.isInteger(p.n)&&p.n>0)
     .map(({data,moeda,valor,n})=>({data,moeda,valor,n}));
 }
-function registrarMercado(serie,ativos,hoje){
+function registrarMercado(serie,ativos,hoje,fx){
   for(const moeda of ["BRL","USD"]){
     const grupo=ativos.filter(a=>a.m===moeda&&a.q>0);
     if(!grupo.length||grupo.some(a=>a.cotPendente||!(a.cot>0)))continue;
     const ponto={moeda,data:hoje,n:grupo.length,valor:grupo.reduce((s,a)=>s+a.q*a.cot,0)};
     serie=serie.filter(p=>p.moeda!==moeda||p.data!==hoje).concat(ponto);
+  }
+  const abertas=ativos.filter(a=>a.q>0);
+  if(abertas.length && !ativos.some(a=>a.pendenciaSaldo) &&
+     abertas.every(a=>!a.cotPendente && a.cot>0 && (a.m==="BRL" || (a.m==="USD" && Number.isFinite(fx) && fx>0)))){
+    const valor=abertas.reduce((s,a)=>s+a.q*a.cot*(a.m==="BRL"?1:fx),0);
+    serie=serie.filter(p=>p.moeda!=="TOTAL"||p.data!==hoje).concat({data:hoje,moeda:"TOTAL",n:abertas.length,valor});
   }
   return serie;
 }

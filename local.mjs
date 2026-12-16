@@ -2,8 +2,8 @@
 import http from "node:http";
 import {readFile} from "node:fs/promises";
 const port=3119;
-const files=new Set(["index.html","app.js","patrimonio.js","fiscal.js","painel-ir.js","relatorio.js","style.css","ir.css"]);
-const fun=new Set(["brapi-quotes","mercado","finnhub-quote","dadosb3-dividends","brapi-dividends"]);
+const files=new Set(["index.html","app.js","patrimonio.js","fiscal.js","painel-ir.js","relatorio.js","cliente.js","style.css","ir.css"]);
+const fun=new Set(["cnpj","brapi-quotes","mercado","finnhub-quote","dadosb3-dividends","brapi-dividends"]);
 const mime={html:"text/html",css:"text/css",js:"text/javascript"};
 http.createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
