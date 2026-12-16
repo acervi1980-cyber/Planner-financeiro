@@ -2291,3 +2291,4 @@ html[data-theme="dark"] .asset-logo.has-image {
  .triCards,.triBar{break-inside:avoid}
 }
 @media print{.app-view.active{animation:none!important;opacity:1!important;transform:none!important} .triBar i{print-color-adjust:exact}}
+#textoImportacao{max-height:45vh;overflow:auto;overflow-wrap:anywhere}

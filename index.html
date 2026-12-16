@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.20-rc2</title>
-  <link rel="stylesheet" href="style.css?v=1.9.20-rc2">
-<link rel="stylesheet" href="ir.css?v=1.9.20-rc2">
+  <title>Planner Financeiro · v1.9.20</title>
+  <link rel="stylesheet" href="style.css?v=1.9.20">
+<link rel="stylesheet" href="ir.css?v=1.9.20">
 </head>
 <body>
   <div class="layout">
@@ -33,7 +33,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.20-rc2 · Patrimônio e proventos</span>
+        <span>Versão 1.9.20 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -166,10 +166,10 @@
             <button type="button" class="quote-update-button compact-button" id="btnAtualizarCotacoes">↻ Atualizar cotações</button>
             <button type="button" class="secondary compact-button" id="btnConfigurarBrapi" title="As APIs usam tokens protegidos no Netlify">🔒 APIs</button>
             <button type="button" class="secondary compact-button" id="btnExportar">Exportar backup</button>
-            <button type="button" class="secondary compact-button" id="btnImportar">Importar backup</button>
-            <button type="button" class="secondary compact-button" id="backupAnterior" hidden>Baixar cópia pré-1.9.18</button>
+            <button type="button" class="secondary compact-button" id="btnImportar">Importar 1 ou 2 backups</button>
+            <button type="button" class="secondary compact-button" id="backupAnterior" hidden>Baixar cópia pré-1.9.20</button>
             <button type="button" class="secondary compact-button" id="preImportacao" hidden>Baixar carteira anterior à importação</button>
-            <input type="file" id="arquivoImportacao" accept=".json,application/json" hidden>
+            <input type="file" id="arquivoImportacao" multiple accept=".json,application/json" hidden>
           </div>
         </div>
 
@@ -730,6 +730,7 @@
 
     <div class="asset-drawer-actions">
       <button type="button" id="btnDrawerEditar">Editar ativo</button>
+      <button type="button" id="encerrarPosicao">Encerrar posição</button>
       <button type="button" class="secondary" id="btnDrawerExcluir">Excluir</button>
     </div>
   </aside>
@@ -833,11 +834,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.20-rc2"></script>
-  <script src="fiscal.js?v=1.9.20-rc2"></script>
-  <script src="painel-ir.js?v=1.9.20-rc2"></script>
-  <script src="relatorio.js"></script>
-  <script src="app.js?v=1.9.20-rc2"></script>
+  <script src="patrimonio.js?v=1.9.20"></script>
+  <script src="fiscal.js?v=1.9.20"></script>
+  <script src="painel-ir.js?v=1.9.20"></script>
+  <script src="relatorio.js?v=1.9.20"></script>
+  <script src="app.js?v=1.9.20"></script>
 </body>
 </html>
 

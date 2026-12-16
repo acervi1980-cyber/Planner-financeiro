@@ -177,7 +177,7 @@ const CORES_CATEGORIAS = [
   "#64748b"
 ];
 
-const CHAVE_ANTERIOR="planner-pre-1.9.18";
+const CHAVE_ANTERIOR="planner-pre-1.9.20";
 let ultimaGravacao=null;
 let leituraSegura=true;
 let ativos = carregarAtivos();
@@ -416,7 +416,7 @@ function carregarAtivos() {
 
     if (!Array.isArray(dados)||dados.some(a=>!a || !(a.t || a.ticker))) throw Error("Backup inválido");
     if (dados.length && !localStorage.getItem(CHAVE_ANTERIOR)) {
-      const anterior=JSON.stringify({app:"Planner Financeiro",versao:4,exportadoEm:new Date().toISOString(),ativos:dados});
+      const anterior=JSON.stringify({app:"Planner Financeiro",versao:5,exportadoEm:new Date().toISOString(),ativos:dados});
       localStorage.setItem(CHAVE_ANTERIOR,anterior);
       if(localStorage.getItem(CHAVE_ANTERIOR)!==anterior) throw Error("Falha na cópia de segurança");
     }
@@ -1328,15 +1328,61 @@ function baixarCarteira(conteudo,prefixo){
   mostrarToast("Backup exportado com sucesso.");
 }
 
+function compararBackups(arquivos) {
+  if(arquivos.length!==2 || arquivos.some(d=>d.app!=="Planner Financeiro" || !Number.isFinite(Date.parse(d.exportadoEm))))
+    throw Error("Escolha dois backups Planner com datas de exportação.");
+  const [antes,depois]=arquivos.sort((a,b)=>Date.parse(a.exportadoEm)-Date.parse(b.exportadoEm));
+  if(Date.parse(antes.exportadoEm)===Date.parse(depois.exportadoEm))throw Error("As exportações têm a mesma data.");
+  const antigos=prepararCarteira(antes.ativos), atuais=prepararCarteira(depois.ativos);
+  const chave=a=>a.m+"|"+(a.tickerMercado||a.t);
+  const assinatura=a=>JSON.stringify(a.movimentacoes.map(m=>[m.tipo,m.data,m.q,m.preco]));
+  const encerradas=[],equivalentes=[],diferencas=[];
+  for(const a of antigos){
+    let novo=atuais.find(n=>chave(n)===chave(a));
+    if(!novo && a.movimentacoes.length>=2 && a.movimentacoes.every(m=>m.data)){
+      const candidatos=atuais.filter(n=>a.m===n.m&&a.c===n.c&&a.q===n.q&&a.p===n.p&&assinatura(a)===assinatura(n));
+      if(candidatos.length===1){
+        novo=candidatos[0];
+        equivalentes.push(a.t+" → "+novo.t);
+      }
+    }
+    if(novo){
+      if(a.q!==novo.q)diferencas.push(a.t+" "+a.q+" → "+novo.q);
+      if(a.cot>0&&a.cot===a.p&&novo.cot===a.cot&&novo.p!==a.p)novo.cot=0;
+      novo.dividendosImportados=unirProventos(a.dividendosImportados,novo.dividendosImportados);
+      continue;
+    }
+    if(a.q>0){
+      encerradas.push(a.t);
+      a.saldoAntesEncerramento=a.q;
+      a.q=0;
+      a.revisao="Venda integral confirmada • data e valor pendentes";
+    }
+    atuais.push(a);
+  }
+  for(const a of atuais){
+    if(a.cot>0)a.cotPendente=true;
+    a.dividendosImportados=unirProventos([],a.dividendosImportados);
+  }
+  const aviso=[
+    "Serão usadas as posições da exportação mais recente.",
+    diferencas.length?"Quantidades alteradas: "+diferencas.join(", "):"",
+    equivalentes.length?"Operações idênticas agrupadas: "+equivalentes.join(", "):"",
+    encerradas.length?"Ao importar, você confirma venda integral dos ativos ausentes no último arquivo: "+encerradas.join(", ")+". O histórico será mantido. Se algum ainda estiver em carteira, cancele.":""
+  ].filter(Boolean).join(" ");
+  return {...depois,ativos:atuais,aviso};
+}
+
 async function prepararImportacao(evento) {
-  const arquivo = evento.target.files?.[0];
+  const arquivos = Array.from(evento.target.files||[]);
   evento.target.value = "";
 
-  if (!arquivo) return;
+  if (!arquivos.length) return;
 
   try {
-    const texto = await arquivo.text();
-    const dados = JSON.parse(texto);
+    if(arquivos.length>2)throw Error("Escolha no máximo dois arquivos.");
+    const entradas=await Promise.all(arquivos.map(async f=>JSON.parse(await f.text())));
+    const dados=entradas.length===1?entradas[0]:compararBackups(entradas);
     const lista = Array.isArray(dados) ? dados : dados.ativos;
 
     if (!Array.isArray(lista)) {
@@ -1348,6 +1394,7 @@ async function prepararImportacao(evento) {
     const abertas = dadosImportacaoPendentes.filter(a=>a.q>0);
     const resumo = Patrimonio.consolidar(abertas,null);
     document.getElementById("textoImportacao").textContent =
+      (entradas.length===2?dados.aviso+" ":"")+
       `${lista.length} registros → ${abertas.length} posições abertas e ${dadosImportacaoPendentes.length-abertas.length} fora do total (encerradas ou em revisão). Sem cotação: ${resumo.sem.join(", ")||"nenhuma"}. Sem PM: ${resumo.semPM.join(", ")||"nenhuma"}. Os dados atuais serão substituídos.`;
     modalImportacao.showModal();
   } catch (erro) {
@@ -2773,6 +2820,16 @@ btnDrawerEditar.addEventListener("click", () => {
   if (id) abrirModalEdicao(id);
 });
 
+document.getElementById("encerrarPosicao").onclick=()=>{
+  const a=ativos.find(item=>item.id===ativoNoDrawerId);
+  if(!a||!(a.q>0)||!window.confirm("Confirmar venda integral de "+a.t+"? O histórico será mantido. Data e valor da venda ficarão pendentes no IR."))return;
+  a.saldoAntesEncerramento=a.q;
+  a.q=0;
+  a.pendenciaSaldo=0;
+  a.revisao="Venda integral confirmada • data e valor pendentes";
+  fecharDrawerAtivo();
+  atualizar();
+};
 btnDrawerExcluir.addEventListener("click", () => {
   const id = ativoNoDrawerId;
   fecharDrawerAtivo();
