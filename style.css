@@ -2301,3 +2301,31 @@ html[data-theme="dark"] .asset-logo.has-image {
 #loteCreditos p{font-size:14px;line-height:1.5;margin:12px 0;overflow-wrap:anywhere}
 #viewDividendos .card-detail{white-space:normal;line-height:1.55}
 #viewTri .panel-header{flex-wrap:wrap}
+
+
+/* Busca de ativos e compra rápida */
+.ticker-suggestions {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.ticker-suggestions[hidden] { display: none; }
+.ticker-suggestions button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-radius: 0;
+  background: var(--card-elevated);
+  color: var(--text);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ticker-suggestions button:last-child { border-bottom: 0; }
+.ticker-suggestions button:hover,
+.ticker-suggestions button:focus-visible { background: var(--green-soft); }
+.ticker-suggestions button strong,
+.ticker-suggestions button small { display: block; }
+.ticker-suggestions button small { color: var(--muted); margin-top: 3px; }
+.drawer-buy-button { width: 100%; margin: 0 0 14px; }
