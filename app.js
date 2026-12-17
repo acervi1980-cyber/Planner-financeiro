@@ -1208,11 +1208,158 @@ function ajustarMoedaPeloTipo() {
   }
 }
 
+// Catálogo inicial complementado pelas posições salvas (inclusive as encerradas).
+// Não atribuímos categorias por sufixo: por exemplo, 11 também é usado por ETFs e units.
+const catalogoAtivos = [
+  ["Ação","BRL",[
+    ["CPFE3","CPFL Energia"],["WEGE3","WEG"],["VALE3","Vale"],["PETR3","Petrobras ON"],["PETR4","Petrobras PN"],
+    ["ITUB3","Itaú ON"],["ITUB4","Itaú PN"],["ITSA4","Itaúsa"],["BBAS3","Banco do Brasil"],["BBDC3","Bradesco ON"],["BBDC4","Bradesco PN"],
+    ["SANB11","Santander Brasil"],["TAEE11","Taesa"],["ALUP11","Alupar"],["PSSA3","Porto Seguro"],["EGIE3","Engie Brasil"],
+    ["ABEV3","Ambev"],["B3SA3","B3"],["SUZB3","Suzano"],["RADL3","RD Saúde"],["FLRY3","Fleury"],["LREN3","Lojas Renner"],
+    ["GGBR4","Gerdau"],["VIVT3","Telefônica Brasil"],["TIMS3","TIM"],["BBSE3","BB Seguridade"]
+  ]],
+  ["FII","BRL",[
+    ["XPLG11","XP Log"],["XPML11","XP Malls"],["KNRI11","Kinea Renda Imobiliária"],["KNSC11","Kinea Securities"],
+    ["HGLG11","Logística"],["BTLG11","BTG Logística"],["VISC11","Vinci Shopping Centers"],["VRTA11","Fator Verità"],
+    ["MXRF11","Maxi Renda"],["HGRU11","Renda Urbana"],["HGBS11","Hedge Brasil Shopping"],["KNCR11","Kinea Rendimentos"],
+    ["KNIP11","Kinea Índices de Preços"],["VILG11","Vinci Logística"],["BRCO11","Bresco Logística"],["PVBI11","VBI Prime Properties"],["TRXF11","TRX Real Estate"]
+  ]],
+  ["ETF Brasil","BRL",[["BOVA11","Ibovespa"],["IVVB11","S&P 500"],["SMAL11","Small Caps"],["WRLD11","Ações globais"],["SPXI11","S&P 500"],["HASH11","Criptoativos"]]],
+  ["Stock","USD",[
+    ["AAPL","Apple"],["MSFT","Microsoft"],["AMZN","Amazon"],["GOOGL","Alphabet A"],["GOOG","Alphabet C"],["META","Meta"],
+    ["COST","Costco"],["WMT","Walmart"],["NVDA","Nvidia"],["TSLA","Tesla"],["KO","Coca-Cola"],["MCD","McDonald's"],
+    ["V","Visa"],["MA","Mastercard"],["DIS","Disney"],["NFLX","Netflix"],["PYPL","PayPal"],["ADBE","Adobe"],["INTC","Intel"],
+    ["AMD","AMD"],["ORCL","Oracle"],["CRM","Salesforce"],["QCOM","Qualcomm"],["FTNT","Fortinet"],["BRK.B","Berkshire Hathaway"],
+    ["JPM","JPMorgan"],["JNJ","Johnson & Johnson"],["PG","Procter & Gamble"],["PEP","PepsiCo"],["XOM","Exxon Mobil"]
+  ]],
+  ["REIT","USD",[["O","Realty Income"],["PLD","Prologis"],["VICI","VICI Properties"],["AMT","American Tower"],["EQIX","Equinix"],["DLR","Digital Realty"],["WELL","Welltower"],["SPG","Simon Property Group"]]],
+  ["ETF Internacional","USD",[["VOO","Vanguard S&P 500"],["VTI","Vanguard Total Stock Market"],["QQQ","Invesco Nasdaq 100"],["SPY","SPDR S&P 500"],["VT","Vanguard Total World"],["SCHD","Schwab US Dividend Equity"],["CSPX","iShares Core S&P 500 UCITS"],["CNDX","iShares Nasdaq 100 UCITS"],["SEMI","iShares MSCI Global Semiconductors UCITS"],["SMH","VanEck Semiconductor (EUA)"],["SMH.L","VanEck Semiconductor UCITS (Londres)"]]],
+].flatMap(([c,m,items])=>items.map(([t,nome])=>({t,c,m,nome})));
+
+const tickerSuggestions = document.getElementById("tickerSuggestions");
+const tickerSearchStatus = document.getElementById("tickerSearchStatus");
+let tickerAuto = "";
+let modoCadastroReserva = false;
+
+function textoBuscaAtivo(valor) {
+  return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
+}
+
+function codigosBuscaAtivo(a) {
+  const codigos = [a.t,a.tickerMercado].map(textoBuscaAtivo).filter(Boolean);
+  if (a.c==="ETF Internacional") {
+    for (const codigo of [...codigos]) {
+      if (/^(CSPX|CNDX|SEMI)(\.L)?$/.test(codigo)) {
+        const raiz=codigo.replace(/\.L$/,"");
+        codigos.push(raiz,raiz+".L");
+      }
+    }
+  }
+  return [...new Set(codigos)];
+}
+
+function buscarSugestoesAtivo(consulta, carteira = ativos) {
+  const q = textoBuscaAtivo(consulta);
+  if (!q) return [];
+  const salvos = carteira.map(a=>{
+    const ref = catalogoAtivos.find(c=>c.m===a.m && codigosBuscaAtivo(a).includes(c.t));
+    return {...a,nome:ref?.nome || ""};
+  });
+  const lista = [...salvos,...catalogoAtivos.filter(c=>!salvos.some(a=>a.m===c.m && codigosBuscaAtivo(a).includes(c.t)))];
+  const rank = a => {
+    const codigos = codigosBuscaAtivo(a);
+    if(codigos.includes(q))return 0;
+    if(codigos.some(t=>t.startsWith(q)))return 1;
+    if(textoBuscaAtivo(a.nome).startsWith(q))return 2;
+    if(textoBuscaAtivo(a.nome).includes(q)||codigos.some(t=>t.includes(q)))return 3;
+    return 9;
+  };
+  return lista.filter(a=>rank(a)<9).sort((a,b)=>rank(a)-rank(b)||Number(!!b.id)-Number(!!a.id)||a.t.localeCompare(b.t)).slice(0,12);
+}
+
+function limparSugestoesAtivo() {
+  tickerSuggestions.replaceChildren();
+  tickerSuggestions.hidden = true;
+  tickerSearchStatus.textContent = "";
+}
+
+function selecionarSugestaoAtivo(a) {
+  if (a.id) {
+    limparSugestoesAtivo();
+    modal.close();
+    abrirModalMovimentacao(a.id, true);
+    return;
+  }
+  ticker.value = a.t;
+  categoria.value = a.c;
+  moeda.value = a.m;
+  tickerAuto = a.t;
+  limparSugestoesAtivo();
+  tickerSearchStatus.textContent = a.c+" · "+a.m+" — preencha o valor e a quantidade da compra.";
+  quantidade.focus();
+}
+
+function mostrarSugestoesAtivo() {
+  limparSugestoesAtivo();
+  if (ativoEmEdicaoId || modoCadastroReserva || !ticker.value.trim()) return;
+  const candidatos = buscarSugestoesAtivo(ticker.value);
+  for (const a of candidatos) {
+    const botao = document.createElement("button");
+    botao.type = "button";
+    const titulo = document.createElement("strong");
+    titulo.textContent = a.t + (a.nome ? " · "+a.nome : "");
+    const detalhe = document.createElement("small");
+    detalhe.textContent = a.c+" · "+(a.m==="BRL"?"Brasil / BRL":"Exterior / USD")+(a.id?" · Na carteira — adicionar compra":"");
+    botao.append(titulo,detalhe);
+    botao.addEventListener("click",()=>selecionarSugestaoAtivo(a));
+    tickerSuggestions.append(botao);
+  }
+  tickerSuggestions.hidden = !candidatos.length;
+  if (!candidatos.length) tickerSearchStatus.textContent = "Não encontrado no catálogo local. Informe o ticker completo, tipo e moeda manualmente.";
+}
+
+ticker.addEventListener("input",()=>{
+  if (!ativoEmEdicaoId && !modoCadastroReserva) {
+    if (tickerAuto && textoBuscaAtivo(ticker.value)!==tickerAuto) {
+      categoria.value = "";
+      moeda.value = "BRL";
+      tickerAuto = "";
+    }
+    const exatos = buscarSugestoesAtivo(ticker.value).filter(a=>codigosBuscaAtivo(a).includes(textoBuscaAtivo(ticker.value)));
+    if (exatos.length===1 && ticker.value.trim()) {
+      categoria.value = exatos[0].c;
+      moeda.value = exatos[0].m;
+      tickerAuto = textoBuscaAtivo(ticker.value);
+    }
+  }
+  mostrarSugestoesAtivo();
+});
+ticker.addEventListener("focus", mostrarSugestoesAtivo);
+ticker.addEventListener("keydown", e=>{
+  if (e.key==="ArrowDown" && !tickerSuggestions.hidden) {
+    e.preventDefault();tickerSuggestions.querySelector("button")?.focus();
+  }
+});
+tickerSuggestions.addEventListener("keydown",e=>{
+  const botoes=[...tickerSuggestions.querySelectorAll("button")];
+  const i=botoes.indexOf(document.activeElement);
+  if (e.key==="ArrowDown"||e.key==="ArrowUp") {
+    e.preventDefault();
+    if (e.key==="ArrowUp"&&i===0)ticker.focus();
+    else botoes[Math.max(0,Math.min(botoes.length-1,i+(e.key==="ArrowDown"?1:-1)))]?.focus();
+  }
+});
+
 function limparFormulario() {
   formAtivo.reset();
-  categoria.value = "FII";
+  categoria.value = "";
   moeda.value = "BRL";
   ativoEmEdicaoId = null;
+  tickerAuto = "";
+  modoCadastroReserva = false;
+  limparSugestoesAtivo();
+  dataCompra.value = diaBrasil();
+  dataCompra.required = true;
   tituloModal.textContent = "Adicionar compra";
   subtituloModal.textContent = "Informe a compra. Se o ticker já existir, a posição será consolidada.";
   if (labelPrecoMedio) labelPrecoMedio.textContent = "Preço da compra";
@@ -1230,6 +1377,8 @@ function abrirModalEdicao(id) {
 
   if (!ativo) return;
 
+  limparSugestoesAtivo();
+  dataCompra.required = false;
   ativoEmEdicaoId = id;
   categoria.value = ativo.c;
   moeda.value = ativo.m;
@@ -2212,7 +2361,7 @@ function atualizarPreviewMovimentacao() {
   movPreview.textContent = `${rotuloTipoMovimentacao(movTipo.value)}: ${formatarMoeda(total, moedaCodigo)}`;
 }
 
-function abrirModalMovimentacao(ativoId = "") {
+function abrirModalMovimentacao(ativoId = "", somenteCompra = false, voltarDrawer = false) {
   if (!ativos.length) {
     mostrarToast("Cadastre um ativo antes de registrar movimentações.", "error");
     return;
@@ -2221,11 +2370,17 @@ function abrirModalMovimentacao(ativoId = "") {
   formMovimentacao.reset();
   preencherSelectMovimentacoes(ativoId);
   movTipo.value = "compra";
-  movData.value = new Date().toISOString().slice(0, 10);
+  movTipo.disabled = somenteCompra;
+  movAtivo.disabled = somenteCompra;
+  modalMovimentacao.dataset.voltarDrawer = voltarDrawer ? ativoId : "";
+  document.getElementById("tituloModalMovimentacao").textContent = somenteCompra ? "Adicionar compra" : "Nova movimentação";
+  formMovimentacao.querySelector("[type=submit]").textContent = somenteCompra ? "Registrar compra" : "Salvar movimentação";
+  movData.value = diaBrasil();
   const ativo = ativos.find((item) => item.id === movAtivo.value);
   movCorretora.value = ativo?.corretora || "";
   atualizarCamposMovimentacao();
   modalMovimentacao.showModal();
+  if (somenteCompra) movQuantidade.focus();
 }
 
 function fecharModalMovimentacao() {
@@ -2390,7 +2545,8 @@ function conferirPosicoes(lista,texto,data){
   return {copia,resumo:vistos.size+" posições conferidas. Alterações de PM: "+(mudancas.join(", ")||"nenhuma")+". As cotações informadas serão marcadas como referência. O histórico será preservado."};
 }
 document.getElementById("novaReserva").onclick=()=>{
-  abrirModalNovoAtivo();categoria.value="Reserva de valor";moeda.value="BRL";
+  abrirModalNovoAtivo();modoCadastroReserva=true;categoria.value="Reserva de valor";moeda.value="BRL";
+  dataCompra.value="";dataCompra.required=false;
   tituloModal.textContent="Adicionar reserva";
   subtituloModal.textContent="Use a quantidade e o preço médio para cadastrar o saldo inicial. Deixe a data vazia se não souber a data da compra.";
 };
@@ -3088,6 +3244,12 @@ tabelaMovimentacoes.addEventListener("click", (evento) => {
   excluirMovimentacao(botao.dataset.assetId, botao.dataset.deleteMovement);
 });
 
+document.getElementById("btnDrawerComprar").addEventListener("click", () => {
+  const id = ativoNoDrawerId;
+  fecharDrawerAtivo();
+  if (id) abrirModalMovimentacao(id, true, true);
+});
+
 btnDrawerMovimentacao.addEventListener("click", () => {
   const id = ativoNoDrawerId;
   fecharDrawerAtivo();
@@ -3139,8 +3301,10 @@ formMovimentacao.addEventListener("submit", (evento) => {
   ativo.corretora = movimentacao.corretora || ativo.corretora;
   ativo.data = movimentacao.data || ativo.data;
   ativo.movimentacoes = [...(ativo.movimentacoes || []), movimentacao];
+  const voltar = modalMovimentacao.dataset.voltarDrawer;
   modalMovimentacao.close();
   atualizar();
+  if (voltar) abrirDrawerAtivo(voltar);
   mostrarToast(`${rotuloTipoMovimentacao(tipo)} de ${ativo.t} registrada.`);
 });
 
@@ -3148,6 +3312,18 @@ formAtivo.addEventListener("submit", async (evento) => {
   evento.preventDefault();
 
   let tickerNormalizado = ticker.value.trim().toUpperCase();
+  const existentesExatos = !ativoEmEdicaoId ? ativos.filter(a=>a.m===moeda.value && codigosBuscaAtivo(a).includes(tickerNormalizado)) : [];
+  if (existentesExatos.length>1) {
+    mostrarToast("Há mais de uma posição para este ticker. Selecione o ativo nos detalhes da carteira.","error");
+    return;
+  }
+  if (existentesExatos.length===1) {
+    if (existentesExatos[0].c!==categoria.value) {
+      mostrarToast("Confira a categoria do ativo já cadastrado.","error");
+      return;
+    }
+    tickerNormalizado=existentesExatos[0].t;
+  }
   const quantidadeInformada = numeroSeguro(quantidade.value);
   const precoInformado = numeroSeguro(precoMedio.value);
   const cotacaoInformada = numeroSeguro(cotacao.value);
@@ -3176,6 +3352,7 @@ formAtivo.addEventListener("submit", async (evento) => {
   const categoriasB3 = new Set(["Ação", "FII", "ETF Brasil", "BDR"]);
   const precisaResolverTicker =
     !ativoEmEdicaoId &&
+    !existentesExatos.length &&
     dadosBase.m === "BRL" &&
     categoriasB3.has(dadosBase.c) &&
     !/\d/.test(dadosBase.t);
@@ -3257,6 +3434,10 @@ formAtivo.addEventListener("submit", async (evento) => {
       (ativo.t === dadosBase.t || ativo.tickerMercado === dadosBase.t) && ativo.m === dadosBase.m
     );
 
+    if(existente&&!(dadosBase.p>0)){
+      mostrarToast("Informe o preço por unidade da nova compra.","error");
+      return;
+    }
     if(existente&&existente.c!==dadosBase.c){
       mostrarToast("Esse ticker já existe em outra categoria.","error");
       return;

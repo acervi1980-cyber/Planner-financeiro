@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.24</title>
-  <link rel="stylesheet" href="style.css?v=1.9.24">
-<link rel="stylesheet" href="ir.css?v=1.9.24">
+  <title>Planner Financeiro · v1.9.25</title>
+  <link rel="stylesheet" href="style.css?v=1.9.25">
+<link rel="stylesheet" href="ir.css?v=1.9.25">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.24 · Patrimônio e proventos</span>
+        <span>Versão 1.9.25 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -629,9 +629,18 @@
       </div>
 
       <div class="form-grid">
+        <div class="field-group form-grid-full">
+          <label for="tic">Buscar ativo</label>
+          <input id="tic" placeholder="Ex.: CPFE, Apple, KNRI11" autocomplete="off" required aria-describedby="tickerSearchHint" autocapitalize="characters" spellcheck="false">
+          <small id="tickerSearchHint" class="field-hint">Digite o ticker ou nome. Selecione uma sugestão para preencher tipo e moeda automaticamente.</small>
+          <div id="tickerSuggestions" class="ticker-suggestions" aria-label="Sugestões de ativos" hidden></div>
+          <small id="tickerSearchStatus" class="field-hint" role="status"></small>
+        </div>
+
         <div class="field-group">
           <label for="cat">Tipo</label>
           <select id="cat" required>
+            <option value="" disabled selected>Selecione o tipo</option>
             <option value="FII">FII</option>
             <option value="Ação">Ação</option>
             <option value="Stock">Stock</option>
@@ -649,12 +658,6 @@
             <option value="BRL">🇧🇷 Real (R$)</option>
             <option value="USD">🇺🇸 Dólar (US$)</option>
           </select>
-        </div>
-
-        <div class="field-group">
-          <label for="tic">Ticker</label>
-          <input id="tic" placeholder="Ex.: CPFE ou KNRI11" autocomplete="off" required>
-          <small class="field-hint">Na B3, você pode informar só a raiz (ex.: CPFE). O Planner tenta identificar automaticamente o sufixo correto.</small>
         </div>
 
         <div class="field-group">
@@ -716,6 +719,8 @@
       </div>
       <button type="button" class="icon-button" id="btnFecharDrawer" aria-label="Fechar detalhes">×</button>
     </div>
+
+    <button type="button" id="btnDrawerComprar" class="drawer-buy-button">+ Adicionar compra</button>
 
     <div class="asset-drawer-result">
       <span>Resultado da posição</span>
@@ -796,7 +801,7 @@
         </div>
         <div class="field-group">
           <label for="movPreco" id="movPrecoLabel">Preço por unidade</label>
-          <input id="movPreco" type="number" min="0" step="0.01" placeholder="0,00" required>
+          <input id="movPreco" type="number" min="0" step="any" placeholder="0,00" required>
         </div>
         <div class="field-group form-grid-full">
           <label for="movCorretora">Corretora</label>
@@ -883,14 +888,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.24"></script>
-  <script src="fiscal.js?v=1.9.24"></script>
-  <script src="painel-ir.js?v=1.9.24"></script>
-  <script src="cliente.js?v=1.9.24"></script>
-  <script src="relatorio.js?v=1.9.24"></script>
-  <script src="bastter-ir.js?v=1.9.24"></script>
-  <script src="referencia.js?v=1.9.24"></script>
-  <script src="app.js?v=1.9.24"></script>
+  <script src="patrimonio.js?v=1.9.25"></script>
+  <script src="fiscal.js?v=1.9.25"></script>
+  <script src="painel-ir.js?v=1.9.25"></script>
+  <script src="cliente.js?v=1.9.25"></script>
+  <script src="relatorio.js?v=1.9.25"></script>
+  <script src="bastter-ir.js?v=1.9.25"></script>
+  <script src="referencia.js?v=1.9.25"></script>
+  <script src="app.js?v=1.9.25"></script>
 </body>
 </html>
+
 
