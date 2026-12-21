@@ -1666,6 +1666,17 @@ function formatarLinhasMoeda(valorBRL, valorUSD) {
   return linhas.length ? linhas.join(" · ") : formatarMoeda(0, "BRL");
 }
 
+// Consolidar somente com câmbio válido; sem câmbio, o valor em reais é parcial.
+function consolidarRendaPassiva(dados, fx) {
+  const fator = Number.isFinite(fx) && fx > 0 ? fx : 0;
+  const mercado = dados.BRL.mercado + dados.USD.mercado * fator;
+  const investido = dados.BRL.investido + dados.USD.investido * fator;
+  const anual = dados.BRL.anual + dados.USD.anual * fator;
+  const mensal = anual / 12;
+  return { mercado, investido, anual, mensal,
+    taxaMensal: mercado > 0 ? mensal / mercado : 0 };
+}
+
 function atualizarRendaPassiva() {
   if (!rendaMensalProjetada) return;
 
@@ -1675,11 +1686,16 @@ function atualizarRendaPassiva() {
   const anualBRL = dados.BRL.anual;
   const anualUSD = dados.USD.anual;
 
-  rendaMensalProjetada.textContent = formatarLinhasMoeda(mensalBRL, mensalUSD);
-  rendaAnualProjetada.textContent = formatarLinhasMoeda(anualBRL, anualUSD);
-
   const elegiveis=ativos.filter(a=>a.q>0);
   const fx=cambioWM?.valor;
+  const temUSD=elegiveis.some(a=>a.m==="USD");
+  const temCambio=Number.isFinite(fx)&&fx>0;
+  const consolidado=consolidarRendaPassiva(dados,fx);
+  const parcialCambio=temUSD&&!temCambio;
+  rendaMensalProjetada.textContent = formatarMoeda(consolidado.mensal, "BRL");
+  rendaAnualProjetada.textContent = formatarMoeda(consolidado.anual, "BRL");
+  const detalheAnual=document.getElementById("rendaAnualDetalhe");
+  if(detalheAnual) detalheAnual.textContent = formatarLinhasMoeda(anualBRL, anualUSD) + (parcialCambio?" · BRL parcial":"");
   const antigo=ativos.some(a=>a.q>0&&a.m==="USD") && fx && Math.abs(Date.now()-Date.parse(cambioWM.data))>8*86400000;
   let custo = 0, renda = 0, cobertos = 0;
   for (const a of elegiveis) {
@@ -1699,33 +1715,33 @@ function atualizarRendaPassiva() {
   metaMensalResumo.textContent = formatarMoeda(passiveSettings.metaMensal, "BRL");
 
   const meta = passiveSettings.metaMensal;
-  const progresso = meta > 0 ? Math.min((mensalBRL / meta) * 100, 100) : 0;
-  const falta = Math.max(meta - mensalBRL, 0);
+  const progresso = meta > 0 ? Math.min((consolidado.mensal / meta) * 100, 100) : 0;
+  const falta = Math.max(meta - consolidado.mensal, 0);
 
-  rendaAtualMeta.textContent = formatarMoeda(mensalBRL, "BRL");
+  rendaAtualMeta.textContent = formatarMoeda(consolidado.mensal, "BRL");
   faltaMeta.textContent = formatarMoeda(falta, "BRL");
   barraMeta.style.width = `${progresso}%`;
   percentualMeta.textContent = `${formatarPercentual(progresso)} da meta atingida`;
   metaMensalProgresso.textContent =
     meta > 0 ? `${formatarPercentual(progresso)} da meta mensal` : "Defina sua meta abaixo";
 
-  rendaHeroValor.textContent = `${formatarMoeda(mensalBRL, "BRL")} por mês`;
+  rendaHeroValor.textContent = `${formatarMoeda(consolidado.mensal, "BRL")} por mês`;
   rendaHeroMeta.textContent = formatarPercentual(progresso);
   rendaHeroBarra.style.width = `${progresso}%`;
   rendaHeroTexto.textContent = ativos.some((ativo) => indicadores12(ativo).unitario > 0)
-    ? `Projeção anual de ${formatarMoeda(anualBRL, "BRL")}, com base nos proventos ou DY manual.`
+    ? `Projeção anual de ${formatarMoeda(consolidado.anual, "BRL")}, com base nos proventos ou DY manual.`
     : "Atualize os proventos ou informe o DY manual.";
 
 
   const ausentes=elegiveis.filter(a=>indicadores12(a).unitario===null);
   if(ausentes.length) rendaHeroTexto.textContent+=" Projeção parcial. Sem base para "+ausentes.length+" ativo(s).";
-  rendaMensalDetalhe.textContent =
-    ativos.some((ativo) => indicadores12(ativo).unitario > 0)
-      ? "Proventos de 12 meses ou DY manual"
-      : "Atualize os proventos ou informe o DY";
+  rendaMensalDetalhe.textContent = formatarLinhasMoeda(mensalBRL,mensalUSD) + (parcialCambio?" · BRL parcial":"");
+  if(parcialCambio) rendaHeroTexto.textContent+=" Total parcial: aguardando câmbio para incluir o exterior.";
+  else if(temUSD) rendaHeroTexto.textContent+=" Câmbio: US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" ("+formatarData(cambioWM.data)+").";
+  if(temUSD&&temCambio&&(antigo||falhaFX)) rendaHeroTexto.textContent+=" Câmbio salvo; confira a atualização.";
 
-  renderizarGraficoProjecao(dados);
-  renderizarSimulacaoReinvestimento(dados);
+  renderizarGraficoProjecao(consolidado);
+  renderizarSimulacaoReinvestimento(consolidado);
   renderizarTabelaRendaAtivos();
   renderizarDividendosReais();
 }
@@ -1756,10 +1772,10 @@ function projetarRendaMensal(grupo, meses, aporte = 0, reinvestir = true) {
   return valores;
 }
 
-function renderizarGraficoProjecao(dados) {
+function renderizarGraficoProjecao(grupo) {
   const meses = Number(periodoProjecao.value || 12);
   const valores = projetarRendaMensal(
-    dados.BRL,
+    grupo,
     meses,
     passiveSettings.aporteMensal,
     true
@@ -1794,17 +1810,17 @@ function simularPeriodo(grupo, meses, aporte, reinvestir) {
   return patrimonio * taxaMensal;
 }
 
-function renderizarSimulacaoReinvestimento(dados) {
+function renderizarSimulacaoReinvestimento(grupo) {
   const periodos = [0, 12, 24, 36];
   const aporte = passiveSettings.aporteMensal;
 
   tabelaReinvestimento.innerHTML = periodos.map((meses) => {
     const semReinvestir = meses === 0
-      ? dados.BRL.mensal
-      : simularPeriodo(dados.BRL, meses, aporte, false);
+      ? grupo.mensal
+      : simularPeriodo(grupo, meses, aporte, false);
     const comReinvestimento = meses === 0
-      ? dados.BRL.mensal
-      : simularPeriodo(dados.BRL, meses, aporte, true);
+      ? grupo.mensal
+      : simularPeriodo(grupo, meses, aporte, true);
     const diferenca = Math.max(comReinvestimento - semReinvestir, 0);
 
     return `
