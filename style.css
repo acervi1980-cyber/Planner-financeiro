@@ -2329,3 +2329,9 @@ html[data-theme="dark"] .asset-logo.has-image {
 .ticker-suggestions button small { display: block; }
 .ticker-suggestions button small { color: var(--muted); margin-top: 3px; }
 .drawer-buy-button { width: 100%; margin: 0 0 14px; }
+
+/* Indicadores do recorte brasileiro na Renda Passiva. */
+.passive-brasil { margin-bottom: 16px; }
+.passive-summary-brasil { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0 0; }
+.passive-summary-brasil .card-detail { display: block; }
+@media (max-width: 620px) { .passive-summary-brasil { grid-template-columns: 1fr; } }

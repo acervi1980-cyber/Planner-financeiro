@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.26</title>
-  <link rel="stylesheet" href="style.css?v=1.9.26">
-<link rel="stylesheet" href="ir.css?v=1.9.26">
+  <title>Planner Financeiro · v1.9.27</title>
+  <link rel="stylesheet" href="style.css?v=1.9.27">
+<link rel="stylesheet" href="ir.css?v=1.9.27">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.26 · Patrimônio e proventos</span>
+        <span>Versão 1.9.27 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -270,7 +270,7 @@
           </article>
 
           <article class="card passive-card">
-            <small>Yield on Cost médio</small>
+            <small>Yield on Cost consolidado</small>
             <h2 id="yocMedioCarteira">0,00%</h2>
             <span id="baseYoc" class="card-detail">Renda projetada sobre o valor investido</span>
           </article>
@@ -280,6 +280,30 @@
             <h2 id="metaMensalResumo">R$ 0,00</h2>
             <span class="card-detail" id="metaMensalProgresso">Defina sua meta abaixo</span>
           </article>
+        </section>
+
+        <section class="panel passive-brasil" aria-label="Indicadores de renda da carteira brasileira">
+          <div class="panel-header">
+            <div>
+              <h3>Renda Brasil</h3>
+              <small>Apenas ações brasileiras e FIIs · proventos de 12 meses ou DY manual</small>
+            </div>
+          </div>
+          <div class="passive-summary passive-summary-brasil">
+            <article class="card passive-card">
+              <small>Dividend Yield Brasil</small>
+              <h2 id="dyBrasil">—</h2>
+              <span class="card-detail">Proventos anuais / valor de mercado</span>
+              <span class="card-detail" id="baseDyBrasil"></span>
+            </article>
+            <article class="card passive-card">
+              <small>Yield on Cost Brasil</small>
+              <h2 id="yocBrasil">—</h2>
+              <span class="card-detail">Proventos anuais / custo de aquisição</span>
+              <span class="card-detail" id="baseYocBrasil"></span>
+            </article>
+          </div>
+          <p id="notaRendaBrasil" class="calculation-note" hidden></p>
         </section>
 
         <section class="passive-grid">
@@ -888,14 +912,14 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.26"></script>
-  <script src="fiscal.js?v=1.9.26"></script>
-  <script src="painel-ir.js?v=1.9.26"></script>
-  <script src="cliente.js?v=1.9.26"></script>
-  <script src="relatorio.js?v=1.9.26"></script>
-  <script src="bastter-ir.js?v=1.9.26"></script>
-  <script src="referencia.js?v=1.9.26"></script>
-  <script src="app.js?v=1.9.26"></script>
+  <script src="patrimonio.js?v=1.9.27"></script>
+  <script src="fiscal.js?v=1.9.27"></script>
+  <script src="painel-ir.js?v=1.9.27"></script>
+  <script src="cliente.js?v=1.9.27"></script>
+  <script src="relatorio.js?v=1.9.27"></script>
+  <script src="bastter-ir.js?v=1.9.27"></script>
+  <script src="referencia.js?v=1.9.27"></script>
+  <script src="app.js?v=1.9.27"></script>
 </body>
 </html>
 

@@ -1677,6 +1677,57 @@ function consolidarRendaPassiva(dados, fx) {
     taxaMensal: mercado > 0 ? mensal / mercado : 0 };
 }
 
+// Indicadores ponderados pelo valor de mercado ou custo, não média simples de yields.
+function indicadoresRendaBrasil(lista) {
+  const recorte=lista.filter(a=>a.q>0&&a.m==="BRL"&&["Ação","FII"].includes(a.c));
+  const dy={denominador:0,renda:0,comValor:0,comBase:0};
+  const yoc={denominador:0,renda:0,comValor:0,comBase:0};
+  let semBase=0;
+  for(const a of recorte) {
+    const {unitario}=indicadores12(a);
+    const temBase=Number.isFinite(unitario)&&unitario>=0;
+    if(!temBase) semBase++;
+    for(const [metrica,valor] of [[dy,a.cot],[yoc,a.p]]) {
+      if(!Number.isFinite(valor)||valor<=0) continue;
+      metrica.denominador+=a.q*valor;
+      metrica.comValor++;
+      if(temBase) {
+        metrica.renda+=a.q*unitario;
+        metrica.comBase++;
+      }
+    }
+  }
+  const total=recorte.length;
+  for(const metrica of [dy,yoc]) {
+    metrica.valor=metrica.denominador>0&&metrica.comBase>0?100*metrica.renda/metrica.denominador:null;
+    metrica.parcial=metrica.comBase<total||metrica.comValor<total;
+  }
+  return {dy,yoc,total,semBase};
+}
+
+function renderizarIndicadoresRendaBrasil(lista) {
+  const r=indicadoresRendaBrasil(lista);
+  for(const [metrica,id,baseId,rotulo] of [
+    [r.dy,"dyBrasil","baseDyBrasil","com cotação"],
+    [r.yoc,"yocBrasil","baseYocBrasil","com custo"]
+  ]) {
+    const valor=document.getElementById(id),base=document.getElementById(baseId);
+    if(!valor||!base) continue;
+    valor.textContent=metrica.valor===null?"—":formatarPercentual(metrica.valor);
+    base.textContent=!r.total?"Nenhuma ação ou FII em carteira":
+      (metrica.parcial?"Parcial · ":"")+metrica.comBase+"/"+r.total+" com proventos e "+rotulo.slice(4)+
+      (metrica.comValor<r.total?" · "+metrica.comValor+"/"+r.total+" "+rotulo:"");
+  }
+  const nota=document.getElementById("notaRendaBrasil");
+  if(nota) {
+    const avisos=[];
+    if(r.semBase) avisos.push(r.semBase+" sem base de proventos: valor ou custo incluído quando disponível, sem estimar renda.");
+    if(r.dy.comValor<r.total||r.yoc.comValor<r.total) avisos.push("Posições sem cotação ou preço médio ficam fora do indicador correspondente.");
+    nota.textContent=avisos.join(" ");
+    nota.hidden=!avisos.length;
+  }
+}
+
 function atualizarRendaPassiva() {
   if (!rendaMensalProjetada) return;
 
@@ -1709,6 +1760,7 @@ function atualizarRendaPassiva() {
   yocMedioCarteira.textContent = custo ? formatarPercentual(100 * renda / custo) : "—";
   document.getElementById("baseYoc").textContent = (cobertos < elegiveis.length ? "Parcial · " : "") +
     cobertos + "/" + elegiveis.length + " com custo, proventos e câmbio";
+  renderizarIndicadoresRendaBrasil(ativos);
 
   metaRendaMensal.value = passiveSettings.metaMensal || "";
   aporteMensal.value = passiveSettings.aporteMensal || "";
