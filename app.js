@@ -184,7 +184,7 @@ let ativos = carregarAtivos();
 let serieMercado=serieValida(JSON.parse(localStorage.getItem("planner-serie-v1")||"[]"));
 let serieImportacao=[];
 let referencia=localStorage.getItem("planner-ref")||"",refPendente="";
-try{if(referencia)lerReferencia(referencia)}catch{referencia=""}
+try{if(referencia)lerHistoricoReferencias(referencia)}catch{referencia=""}
 let ativoEmEdicaoId = null;
 let ativoParaExcluirId = null;
 let dadosImportacaoPendentes = null;
@@ -1143,68 +1143,15 @@ function agruparAlocacao(codigoMoeda) {
 }
 
 function renderizarAlocacao() {
-  const grupos = [
-    { moeda: "BRL", titulo: "Carteira em Real" },
-    { moeda: "USD", titulo: "Carteira em Dólar" }
-  ]
-    .map((grupo) => ({ ...grupo, dados: agruparAlocacao(grupo.moeda) }))
-    .filter((grupo) => grupo.dados.length > 0);
-
-  if (!grupos.length) {
-    alocacaoConteudo.innerHTML = `
-      <div class="chart-empty">
-        <strong>Adicione ativos para visualizar a alocação.</strong>
-        <span>O gráfico será atualizado automaticamente.</span>
-      </div>
-    `;
-    return;
-  }
-
-  alocacaoConteudo.innerHTML = `
-    <div class="allocation-groups">
-      ${grupos.map(renderizarGrupoAlocacao).join("")}
-    </div>
-  `;
-}
-
-function renderizarGrupoAlocacao(grupo) {
-  const total = grupo.dados.reduce((soma, item) => soma + item.valor, 0);
-  let acumulado = 0;
-
-  const segmentos = grupo.dados.map((item, indice) => {
-    const inicio = (acumulado / total) * 100;
-    acumulado += item.valor;
-    const fim = (acumulado / total) * 100;
-    return `${CORES_CATEGORIAS[indice % CORES_CATEGORIAS.length]} ${inicio.toFixed(2)}% ${fim.toFixed(2)}%`;
-  });
-
-  const legenda = grupo.dados.map((item, indice) => {
-    const percentual = total > 0 ? (item.valor / total) * 100 : 0;
-    const cor = CORES_CATEGORIAS[indice % CORES_CATEGORIAS.length];
-
-    return `
-      <div class="legend-row">
-        <span class="legend-dot" style="background:${cor}"></span>
-        <span class="legend-name">${escaparHtml(item.categoria)}</span>
-        <span class="legend-value">${formatarPercentual(percentual)} · ${formatarMoeda(item.valor, grupo.moeda)}</span>
-      </div>
-    `;
+  const mapa=calcularClassesPainel(ativos);
+  const grupos=classesComOutros.map(([nome],i)=>({nome,...mapa.get(nome),cor:coresClasses[i]}));
+  alocacaoConteudo.innerHTML=["BRL","USD"].map(m=>{
+    const real=m==="BRL",total=grupos.reduce((s,g)=>s+g[real?"br":"usd"],0);
+    const dados=grupos.filter(g=>g[real?"br":"usd"]>0).map(g=>({...g,valor:g[real?"br":"usd"]}));
+    const titulo=real?"Carteira em reais":"Carteira em dólares";
+    const subtitulo=real?"Foco em renda e dividendos":"Foco em crescimento patrimonial";
+    return `<article class="painel-moeda"><h4>${titulo}</h4><small>${subtitulo}</small><div class="painel-moeda-conteudo">${roscaPainel(dados,total,m)}<div class="painel-moeda-legenda">${dados.map(g=>`<div><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}</span><b>${formatarPercentual(g.valor/total*100)}</b></div>`).join("")||"<small>Sem valor de mercado registrado.</small>"}</div></div></article>`;
   }).join("");
-
-  return `
-    <div class="allocation-group">
-      <div class="allocation-chart" style="--chart-background: conic-gradient(${segmentos.join(",")})">
-        <div class="allocation-center">
-          <strong>${formatarMoeda(total, grupo.moeda)}</strong>
-          <span>Valor de mercado</span>
-        </div>
-      </div>
-      <div class="allocation-legend">
-        <h4>${grupo.titulo}</h4>
-        <div class="legend-list">${legenda}</div>
-      </div>
-    </div>
-  `;
 }
 
 function ajustarMoedaPeloTipo() {
@@ -1555,7 +1502,7 @@ async function prepararImportacao(evento) {
     dadosImportacaoPendentes = prepararCarteira(lista);
     serieImportacao=serieValida(dados.serieMercado);
     refPendente=dados.referencia||"";
-    if(refPendente)lerReferencia(refPendente);
+    if(refPendente)lerHistoricoReferencias(refPendente);
     const abertas = dadosImportacaoPendentes.filter(a=>a.q>0);
     const resumo = Patrimonio.consolidar(abertas,null);
     document.getElementById("textoImportacao").textContent =
@@ -3616,6 +3563,11 @@ function calcularClassesPainel(lista,fx){
 function navegarPainel(view){
   abrirView(view);history.replaceState(null,"","#"+view);
 }
+function roscaPainel(dados,total,moeda){
+  let acumulado=0;
+  const segmentos=total>0?dados.filter(g=>g.valor>0).map(g=>{const inicio=acumulado;acumulado+=g.valor/total*100;return g.cor+" "+inicio+"% "+Math.min(100,acumulado)+"%"}):[];
+  return `<div class="allocation-chart rosca-painel" role="img" aria-label="Distribuição do valor de mercado" style="--chart-background:${segmentos.length?"conic-gradient("+segmentos.join(",")+")":"conic-gradient(var(--line) 0 100%)"}"><div class="allocation-center"><strong>${dinheiroWM(total,moeda)}</strong><span>Valor de mercado</span></div></div>`;
+}
 function apresentarClassesPainel(r,fx,parcial){
   const mapa=calcularClassesPainel(ativos,fx);
   const comMetas=Object.keys(metasClasse).length>0;
@@ -3625,7 +3577,9 @@ function apresentarClassesPainel(r,fx,parcial){
   });
   campoWM("barraGlobal").innerHTML=grupos.filter(g=>g.peso>0).map(g=>`<span style="background:${g.cor};width:${g.peso}%"></span>`).join("");
   const exibidos=grupos.filter(g=>g.n||g.meta);
-  campoWM("gruposGlobal").innerHTML=exibidos.length?exibidos.map(g=>`<button type="button" class="painel-classe" data-painel-filtro="${escaparHtml(g.filtro)}"><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}</span><b>${g.peso===null?"—":formatarPercentual(g.peso)}</b><small>${g.sem===g.n&&g.n?"Sem cotação":dinheiroWM(g.valor)}</small>${comMetas?`<small>Meta: ${formatarPercentual(g.meta)}${!parcial&&g.peso!==null?" · Diferença: "+(g.peso-g.meta>0?"+":"")+(g.peso-g.meta).toFixed(2).replace(".",",")+" p.p.":""}</small>`:""}<small>${g.n} ativo(s) · Ver carteira →</small></button>`).join(""):"<p>Cadastre ativos ou defina metas para acompanhar sua distribuição.</p>";
+  campoWM("graficoGlobal").innerHTML=roscaPainel(grupos,r.total,"BRL");
+  campoWM("gruposGlobal").innerHTML=exibidos.length?exibidos.map(g=>`<button type="button" class="painel-classe" data-painel-filtro="${escaparHtml(g.filtro)}"><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}<small>${g.sem===g.n&&g.n?"Sem cotação":dinheiroWM(g.valor)} · ${g.n} ativo(s)</small></span><b>${g.peso===null?"—":formatarPercentual(g.peso)}</b><span class="painel-meta-valor">${comMetas?formatarPercentual(g.meta):"—"}${comMetas&&!parcial&&g.peso!==null?`<small>${g.peso-g.meta>0?"+":""}${(g.peso-g.meta).toFixed(2).replace(".",",")} p.p.</small>`:""}</span></button>`).join(""):"<p>Cadastre ativos ou defina metas para acompanhar sua distribuição.</p>";
+
 }
 function calcularProventosPainel(lista,hoje){
   const ano=hoje.slice(0,4),mes=hoje.slice(0,7),tri=Math.floor((Number(hoje.slice(5,7))-1)/3);
@@ -3647,64 +3601,100 @@ function calcularProventosPainel(lista,hoje){
   }
   return {resumo,series,atual:Number(ano)*4+tri};
 }
-function calcularReferenciaPainel(ref,hoje){
-  const ano=Number(hoje.slice(0,4)),mes=Number(hoje.slice(5,7))-1,tri=Math.floor(mes/3);
-  const atual=ano*4+tri, serie=new Map();
-  const ultimoMes=ref.ano<ano?11:ref.ano===ano?mes:-1;
-  for(let i=0;i<=ultimoMes;i++){
-    const k=ref.ano*4+Math.floor(i/3);
-    serie.set(k,(serie.get(k)||0)+ref.meses[i]);
+// A referência antiga (16 campos) continua válida. Novos anos são armazenados
+// no mesmo campo de backup; TRI identifica valores recebidos informados por trimestre.
+function lerHistoricoReferencias(texto){
+  const calendario=new Map(),relatorio=new Map();
+  if(!texto)return {calendario,relatorio};
+  if(typeof texto!=="string")throw Error("Histórico inválido.");
+  const itens=texto.trim().split(/[;\s]+/);
+  if(itens.length===1&&!itens[0])return {calendario,relatorio};
+  for(let i=0;i<itens.length;){
+    const tri=itens[i]==="TRI",n=tri?6:16,partes=itens.slice(i,i+n);i+=n;
+    if(partes.length!==n)throw Error("Confira os campos de cada ano.");
+    if(tri){
+      const ano=Number(partes[1]);
+      if(!/^20\d\d$/.test(partes[1])||partes.slice(2).some(v=>v!=="-"&&!/^\d{1,10}([,.]\d{1,2})?$/.test(v)))throw Error("Trimestres inválidos.");
+      const valores=partes.slice(2).map(v=>v==="-"?null:Math.round(Number(v.replace(",","."))*100));
+      if(relatorio.has(ano)||valores.every(v=>v===null))throw Error("Ano trimestral duplicado ou sem valores.");
+      relatorio.set(ano,{ano,valores,linha:partes.join(";")});
+    }else{
+      const r=lerReferencia(partes.join(";"));
+      if(calendario.has(r.ano))throw Error("Ano do calendário duplicado: "+r.ano);
+      calendario.set(r.ano,{...r,linha:partes.join(";")});
+    }
   }
-  return {
-    atual,serie,mes:ref.ano===ano?ref.meses[mes]:null,
-    tri:ref.ano===ano?serie.get(atual):null,pagos:ref.pagos,pendentes:ref.pendentes,
-    fim:Math.min(atual,ref.ano*4+3)
-  };
+  return {calendario,relatorio};
 }
-function apresentarProventosPainel(){
-  const hoje=diaBrasil(),r=calcularProventosPainel(ativos,hoje),fonte=campoWM("painelFonteProventos");
-  let ref=null;
-  try{if(referencia)ref=lerReferencia(referencia)}catch{}
-  const antesDisponivel=!fonte.options[0].disabled;
-  fonte.options[0].disabled=!ref;
-  if(!ref)fonte.value="creditos";
-  else if(!antesDisponivel)fonte.value="bastter";
-  const usarRef=!!ref&&fonte.value==="bastter";
-  campoWM("painelMoedaLabel").hidden=usarRef;
-  const moeda=usarRef?"BRL":campoWM("painelMoedaProventos").value;
-  const texto=(v,m)=>v==null?"—":formatarMoeda(v/100,m);
-  let serie, chaves, fim=r.atual;
-  if(usarRef){
-    const b=calcularReferenciaPainel(ref,hoje);
-    serie=b.serie;fim=b.fim;
-    chaves=Array.from({length:Math.max(0,fim-ref.ano*4+1)},(_,i)=>ref.ano*4+i);
-    campoWM("painelFonteNota").textContent="Bastter "+ref.ano+" · Brasil e exterior consolidados em reais";
-    const cards=[
-      ["Mês atual · calendário",b.mes,"Valor do calendário, não crédito confirmado"],
-      ["Trimestre atual · calendário",b.tri,"Até o mês atual, pode incluir previsões"],
-      ["Pagos em "+ref.ano,b.pagos,"A receber: "+texto(b.pendentes,"BRL")]
-    ];
-    campoWM("painelProventosCards").innerHTML=cards.map(([label,v,nota])=>`<article><small>${label}</small><strong>${texto(v,"BRL")}</strong><span>${nota}</span></article>`).join("");
-    campoWM("painelNotaProventos").textContent="Calendário mensal de referência do Bastter, que pode divergir da lista de créditos pagos e incluir previsões. Não somado aos lançamentos do Planner. * Trimestre atual parcial.";
-  }else{
-    serie=r.series[moeda];
-    const inicio=Math.max(r.atual-79,Math.min(r.atual-7,...serie.keys()));
-    chaves=Array.from({length:r.atual-inicio+1},(_,i)=>inicio+i);
-    campoWM("painelFonteNota").textContent="Créditos líquidos registrados, sem previsões";
-    campoWM("painelProventosCards").innerHTML=[["mes","Neste mês"],["tri","Neste trimestre"],["ano","Neste ano"]].map(([k,label])=>`<article><small>${label}</small><strong>${texto(r.resumo.BRL[k],"BRL")}</strong><span>USD: ${texto(r.resumo.USD[k],"USD")}</span></article>`).join("");
-    campoWM("painelNotaProventos").textContent="Valores em moeda original. — significa sem lançamentos registrados; não significa que nenhum pagamento ocorreu. * Trimestre atual parcial.";
+function serializarHistorico(h){
+  return [...h.calendario.values(),...h.relatorio.values()].sort((a,b)=>a.ano-b.ano).map(r=>r.linha).join("\n");
+}
+function serieHistoricoPainel(h,hoje,tipo){
+  const ano=Number(hoje.slice(0,4)),mes=Number(hoje.slice(5,7))-1,atual=ano*4+Math.floor(mes/3),serie=new Map();
+  if(tipo==="bastter")for(const r of h.calendario.values()){
+    const ultimoMes=r.ano<ano?11:r.ano===ano?mes:-1;
+    for(let i=0;i<=ultimoMes;i++){const k=r.ano*4+Math.floor(i/3);serie.set(k,(serie.get(k)||0)+r.meses[i]);}
   }
+  else for(const r of h.relatorio.values())r.valores.forEach((v,i)=>{const k=r.ano*4+i;if(k<=atual&&v!==null)serie.set(k,v)});
+  return serie;
+}
+let fontePeriodoPainel="",fonteInicializada=false;
+function apresentarProventosPainel(){
+  const hoje=diaBrasil(),ano=Number(hoje.slice(0,4)),mes=Number(hoje.slice(5,7))-1,r=calcularProventosPainel(ativos,hoje),fonte=campoWM("painelFonteProventos");
+  let h=lerHistoricoReferencias("");
+  try{h=lerHistoricoReferencias(referencia)}catch{}
+  fonte.options[0].disabled=!h.calendario.size;fonte.options[2].disabled=!h.relatorio.size;
+  if(fonte.options[fonte.selectedIndex]?.disabled)fonte.value=h.calendario.size?"bastter":h.relatorio.size?"relatorio":"creditos";
+  if(!fonteInicializada){
+    fonte.value=h.calendario.size?"bastter":h.relatorio.size?"relatorio":"creditos";fonteInicializada=true;
+  }
+  const tipo=fonte.value,usarRef=tipo!=="creditos";
+  campoWM("painelMoedaLabel").hidden=usarRef;
+  const moeda=usarRef?"BRL":campoWM("painelMoedaProventos").value, texto=(v,m)=>v==null?"—":formatarMoeda(v/100,m);
+  const serie=usarRef?serieHistoricoPainel(h,hoje,tipo):r.series[moeda];
+  let cards;
+  if(tipo==="bastter"){
+    const b=h.calendario.get(ano);
+    campoWM("painelFonteNota").textContent="Bastter · Brasil e exterior consolidados em reais";
+    cards=[["Mês atual · calendário",b?.meses[mes],"Valor do calendário, não crédito confirmado"],["Trimestre atual · calendário",serie.get(r.atual),"Até o mês atual, pode incluir previsões"],["Pagos em "+ano,b?.pagos,"A receber: "+texto(b?.pendentes,"BRL")]];
+    campoWM("painelNotaProventos").textContent="Calendário do Bastter: pode incluir previsões e divergir dos créditos pagos. Não somado aos lançamentos ou relatórios. — Sem informação. * Trimestre atual parcial.";
+  }else if(tipo==="relatorio"){
+    const b=h.relatorio.get(ano),valores=b?.valores.filter((v,i)=>v!==null&&ano*4+i<=r.atual)||[];
+    campoWM("painelFonteNota").textContent="Recebimentos trimestrais informados em reais";
+    cards=[["Mês atual",null,"Sem detalhamento mensal"],["Trimestre atual",serie.get(r.atual),"Total informado"],["Ano "+ano,valores.length?valores.reduce((s,v)=>s+v,0):null,valores.length+" trimestre(s) informado(s)"]];
+    campoWM("painelNotaProventos").textContent="Totais recebidos informados a partir dos relatórios, sem somar outras fontes. — Sem informação. * Trimestre atual parcial.";
+  }else{
+    campoWM("painelFonteNota").textContent="Créditos líquidos registrados, sem previsões";
+    cards=[["Neste mês","mes"],["Neste trimestre","tri"],["Neste ano","ano"]].map(([label,k])=>[label,r.resumo.BRL[k],"USD: "+texto(r.resumo.USD[k],"USD")]);
+    campoWM("painelNotaProventos").textContent="Valores em moeda original. — Sem lançamentos registrados; não significa que nenhum pagamento ocorreu. * Trimestre atual parcial.";
+  }
+  campoWM("painelProventosCards").innerHTML=cards.map(([label,v,nota])=>`<article><small>${label}</small><strong>${texto(v,"BRL")}</strong><span>${nota}</span></article>`).join("");
+  const anos=[...serie.keys()].map(k=>Math.floor(k/4)),primeiro=Math.max(2000,Math.min(ano,...anos));
+  const ini=campoWM("painelAnoInicio"),fim=campoWM("painelAnoFim");
+  if(!ini.options.length){
+    for(let y=2000;y<=ano;y++){ini.add(new Option(y,y));fim.add(new Option(y,y))}
+  }
+  if(fontePeriodoPainel!==tipo+"|"+moeda){
+    ini.value=String(primeiro);fim.value=String(ano);fontePeriodoPainel=tipo+"|"+moeda;
+  }
+  let de=Number(ini.value),ate=Number(fim.value);
+  if(de>ate){ate=de;fim.value=String(ate)}
+  const inicial=de*4,final=Math.min(ate*4+3,r.atual),chaves=Array.from({length:Math.max(0,final-inicial+1)},(_,i)=>inicial+i);
   const max=Math.max(1,...chaves.map(k=>serie.get(k)||0)),destino=campoWM("painelTrimestres");
   destino.style.gridTemplateColumns="repeat("+Math.max(chaves.length,1)+",minmax(77px,1fr))";
   destino.innerHTML=chaves.map(k=>{
     const valor=serie.get(k),rotulo=(k%4+1)+"T/"+String(Math.floor(k/4)).slice(-2);
     return `<div class="painel-trimestre ${k===r.atual?"parcial":""}"><span>${texto(valor,moeda)}</span><div class="painel-barra-tri"><i style="height:${Math.max(0,(valor||0)/max*100)}%"></i></div><b>${rotulo}${k===r.atual?"*":""}</b></div>`;
   }).join("")||"<p>Sem histórico para o período.</p>";
-  const completo=Math.min(fim,r.atual-1),anterior=serie.get(completo-1),ultimo=serie.get(completo);
-  campoWM("painelCrescimento").textContent=anterior>0&&ultimo!==undefined?(usarRef?"Variação do calendário":"Variação dos créditos")+" entre os dois últimos trimestres completos: "+formatarPercentual((ultimo/anterior-1)*100):"Sem base registrada para comparar os dois últimos trimestres completos.";
+  const completo=Math.min(final,r.atual-1),anterior=completo-1>=inicial?serie.get(completo-1):null,ultimo=serie.get(completo);
+  campoWM("painelCrescimento").textContent=anterior>0&&ultimo!==undefined?(tipo==="bastter"?"Variação do calendário":"Variação dos recebimentos")+" entre os dois últimos trimestres completos do período: "+formatarPercentual((ultimo/anterior-1)*100):"Sem base registrada para comparar os dois últimos trimestres completos.";
 }
 campoWM("painelFonteProventos").onchange=apresentarProventosPainel;
 campoWM("painelMoedaProventos").onchange=apresentarProventosPainel;
+campoWM("painelAnoInicio").onchange=apresentarProventosPainel;
+campoWM("painelAnoFim").onchange=()=>{if(+campoWM("painelAnoFim").value<+campoWM("painelAnoInicio").value)campoWM("painelAnoInicio").value=campoWM("painelAnoFim").value;apresentarProventosPainel()};
+campoWM("painelHistoricoCompleto").onclick=()=>{fontePeriodoPainel="";apresentarProventosPainel()};
+campoWM("painelEditarHistorico").onclick=()=>{navegarPainel("dividendos");campoWM("refTriPainel").open=true;campoWM("refPainel").open=true;campoWM("refPainel").scrollIntoView({behavior:"smooth"})};
 campoWM("painelAbrirCarteira").onclick=()=>navegarPainel("carteira");
 campoWM("painelAbrirDividendos").onclick=()=>navegarPainel("dividendos");
 campoWM("gruposGlobal").onclick=e=>{
@@ -3942,50 +3932,78 @@ function filtrarRenda(linhas,busca){
 }
 
 function desenharReferencia(){
-  const destino=campoWM("refResumo");
-  destino.replaceChildren();
-  campoWM("refEntrada").value=referencia;
-  const cards=campoWM("refCards");
-  cards.replaceChildren();
-  if(!referencia)return;
-  const r=lerReferencia(referencia),real=n=>formatarMoeda(n/100,"BRL");
-  const max=Math.max(1,...r.meses);
-  const titulo=document.createElement("h3");
-  titulo.textContent="Bastter · "+r.ano+" · Brasil e exterior em reais";
-  const grade=document.createElement("section");
-  grade.className="passive-summary dividends-summary";
-  cards.append(titulo,grade);
-  for(const [nome,v,nota] of [["Pagos",r.pagos,"Lista de proventos"],["A receber",r.pendentes,"Lista de proventos"],["Calendário anual",r.total,"Outra base · não somar aos pagos"]]){
-    const bloco=document.createElement("article");
-    bloco.className="card passive-card";
-    for(const [tag,txt] of [["small",nome],["h2",real(v)],["span",nota]]){
-      const el=document.createElement(tag);el.textContent=txt;bloco.append(el);
+  const h=lerHistoricoReferencias(referencia),destino=campoWM("refResumo"),cards=campoWM("refCards"),seletor=campoWM("refAno");
+  destino.replaceChildren();cards.replaceChildren();
+  const anterior=Number(seletor.value),anos=[...h.calendario.keys()].sort((a,b)=>b-a);
+  seletor.replaceChildren(...anos.map(y=>new Option(y,y)));
+  if(anos.includes(anterior))seletor.value=String(anterior);
+  const r=h.calendario.get(Number(seletor.value)),real=n=>formatarMoeda(n/100,"BRL");
+  campoWM("refEntrada").value=r?.linha||"";
+  campoWM("refExcluir").disabled=!r;
+  if(r){
+    const max=Math.max(1,...r.meses),titulo=document.createElement("h3");
+    titulo.textContent="Bastter · "+r.ano+" · Brasil e exterior em reais";
+    const grade=document.createElement("section");grade.className="passive-summary dividends-summary";
+    cards.append(titulo,grade);
+    for(const [nome,v,nota] of [["Pagos",r.pagos,"Lista de proventos"],["A receber",r.pendentes,"Lista de proventos"],["Calendário anual",r.total,"Outra base · não somar aos pagos"]]){
+      const bloco=document.createElement("article");bloco.className="card passive-card";
+      for(const [tag,txt] of [["small",nome],["h2",real(v)],["span",nota]]){const el=document.createElement(tag);el.textContent=txt;bloco.append(el)}
+      grade.append(bloco);
     }
-    grade.append(bloco);
+    destino.textContent=r.ano+" · Total informado "+real(r.total)+" · Soma mensal "+real(r.soma)+" · Diferença "+real(r.diferenca);
+    r.meses.forEach((v,i)=>{const linha=document.createElement("div"),barra=document.createElement("meter");barra.max=max;barra.value=v;barra.style.width="45%";linha.append("Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ")[i]+" ",barra," "+real(v));destino.append(linha)});
   }
-  destino.textContent=r.ano+" · Total informado "+real(r.total)+" · Soma mensal "+real(r.soma)+" · Diferença "+real(r.diferenca);
-  r.meses.forEach((v,i)=>{
-    const linha=document.createElement("div"),barra=document.createElement("meter");
-    barra.max=max;barra.value=v;barra.style.width="45%";
-    linha.append("Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ")[i]+" ",barra," "+real(v));
-    destino.append(linha);
-  });
+  campoWM("refTriAnos").textContent="Anos trimestrais cadastrados: "+([...h.relatorio.keys()].sort().join(", ")||"nenhum");
 }
-function gravarReferencia(valor){
+function gravarHistorico(h){
+  if(!leituraSegura||localStorage.getItem(STORAGE_KEY)!==ultimaGravacao||(localStorage.getItem("planner-ref")||"")!==referencia)
+    throw Error("Confira a carteira e recarregue a página.");
+  const valor=serializarHistorico(h);localStorage.setItem("planner-ref",valor);referencia=valor;
+  desenharReferencia();fontePeriodoPainel="";apresentarProventosPainel();
+}
+campoWM("refAno").onchange=desenharReferencia;
+campoWM("refSalvar").onclick=()=>{
   campoWM("refErro").textContent="";
   try{
-    if(valor)lerReferencia(valor);
-    if(!ativos.length||!leituraSegura||localStorage.getItem(STORAGE_KEY)!==ultimaGravacao||
-       (localStorage.getItem("planner-ref")||"")!==referencia)throw Error("Confira a carteira e recarregue a página.");
-    if(referencia&&valor!==referencia&&!confirm("Substituir ou remover o histórico mensal salvo?"))return;
-    localStorage.setItem("planner-ref",valor);referencia=valor;
-    desenharReferencia();
-    apresentarProventosPainel();
+    const novos=lerHistoricoReferencias(campoWM("refEntrada").value.trim()),h=lerHistoricoReferencias(referencia);
+    if(!novos.calendario.size||novos.relatorio.size)throw Error("Informe uma ou mais referências anuais do calendário.");
+    const repetidos=[...novos.calendario.keys()].filter(y=>h.calendario.has(y)&&h.calendario.get(y).linha!==novos.calendario.get(y).linha);
+    if(repetidos.length&&!confirm("Atualizar somente estes anos: "+repetidos.join(", ")+"?"))return;
+    for(const [y,r] of novos.calendario)h.calendario.set(y,r);
+    gravarHistorico(h);campoWM("painelFonteProventos").value="bastter";apresentarProventosPainel();
   }catch(e){campoWM("refErro").textContent=e.message}
+};
+campoWM("refExcluir").onclick=()=>{
+  try{
+    const h=lerHistoricoReferencias(referencia),y=Number(campoWM("refAno").value);
+    if(h.calendario.has(y)&&confirm("Remover somente o calendário de "+y+"?")){h.calendario.delete(y);gravarHistorico(h)}
+  }catch(e){campoWM("refErro").textContent=e.message}
+};
+function preencherRefTri(){
+  const ano=Number(campoWM("refTriAno").value),r=lerHistoricoReferencias(referencia).relatorio.get(ano);
+  for(let i=0;i<4;i++)campoWM("refTri"+i).value=r?.valores[i]!=null?r.valores[i]/100:"";
 }
-campoWM("refSalvar").onclick=()=>gravarReferencia(campoWM("refEntrada").value.trim()||" ");
-campoWM("refExcluir").onclick=()=>gravarReferencia("");
-desenharReferencia();
+campoWM("refTriAno").value=diaBrasil().slice(0,4);
+campoWM("refTriAno").max=diaBrasil().slice(0,4);
+campoWM("refTriAno").onchange=preencherRefTri;
+campoWM("refTriForm").onsubmit=e=>{
+  e.preventDefault();campoWM("refTriErro").textContent="";
+  try{
+    const ano=Number(campoWM("refTriAno").value),hoje=diaBrasil(),atual=Number(hoje.slice(0,4))*4+Math.floor((Number(hoje.slice(5,7))-1)/3);
+    const valores=Array.from({length:4},(_,i)=>campoWM("refTri"+i).value);
+    if(valores.some((v,i)=>v!==""&&ano*4+i>atual))throw Error("Não informe recebimentos de trimestres futuros.");
+    const novo=lerHistoricoReferencias(["TRI",ano,...valores.map(v=>v===""?"-":v)].join(";")),h=lerHistoricoReferencias(referencia);
+    if(h.relatorio.has(ano)&&!confirm("Atualizar os recebimentos trimestrais de "+ano+"?"))return;
+    h.relatorio.set(ano,novo.relatorio.get(ano));gravarHistorico(h);campoWM("painelFonteProventos").value="relatorio";apresentarProventosPainel();campoWM("refTriErro").textContent="Ano salvo.";
+  }catch(e){campoWM("refTriErro").textContent=e.message}
+};
+campoWM("refTriExcluir").onclick=()=>{
+  try{
+    const ano=Number(campoWM("refTriAno").value),h=lerHistoricoReferencias(referencia);
+    if(h.relatorio.has(ano)&&confirm("Remover somente os trimestres informados de "+ano+"?")){h.relatorio.delete(ano);gravarHistorico(h);preencherRefTri()}
+  }catch(e){campoWM("refTriErro").textContent=e.message}
+};
+desenharReferencia();preencherRefTri();
 
 function mostrarEventosFonte(ano){
   const linhas=[];

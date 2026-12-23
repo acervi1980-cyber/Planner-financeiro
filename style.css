@@ -2375,3 +2375,34 @@ html[data-theme="dark"] .asset-logo.has-image {
 .painel-fonte{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:12px;color:var(--muted)}
 .painel-fonte select{background:var(--input);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:8px;max-width:100%}
 #painelMoedaLabel[hidden]{display:none}
+
+/* Alocação por classe e histórico — v1.9.30 */
+.painel-alocacao-geral{display:grid;grid-template-columns:minmax(190px,1fr) minmax(300px,2fr);align-items:center;gap:24px;margin:18px 0}
+#graficoGlobal{display:grid;justify-items:center}
+#graficoGlobal .allocation-chart{width:min(240px,100%);min-width:160px}
+#graficoGlobal .allocation-chart::after{inset:21%}
+.painel-legenda-cab,#gruposGlobal .painel-classe{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(65px,.6fr) minmax(65px,.6fr);gap:6px;align-items:center;text-align:left}
+.painel-legenda-cab{padding:0 10px 5px;font-size:11px;color:var(--muted)}
+.painel-legenda-cab span:not(:first-child),#gruposGlobal .painel-classe b,.painel-meta-valor{text-align:right}
+#gruposGlobal{display:grid;grid-template-columns:1fr;gap:4px}
+#gruposGlobal .painel-classe{padding:7px 10px;border-radius:8px;font-size:13px}
+#gruposGlobal .painel-classe b{font-size:15px;margin:0}
+#gruposGlobal .painel-classe small{display:block;font-size:10px}
+.painel-moedas{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+#alocacaoConteudo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.painel-moeda{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}
+.painel-moeda>small{font-size:11px;color:var(--muted)}
+.painel-moeda-conteudo{display:grid;grid-template-columns:125px minmax(0,1fr);align-items:center;gap:12px;margin-top:10px}
+.painel-moeda .allocation-chart{width:125px}
+.painel-moeda .allocation-chart::after{inset:22%}
+.painel-moeda .allocation-center strong{font-size:11px}
+.painel-moeda .allocation-center span{font-size:9px}
+.painel-moeda-legenda{display:grid;gap:6px;font-size:12px}
+.painel-moeda-legenda>div{display:flex;gap:6px;justify-content:space-between;align-items:center}
+.painel-moeda-legenda i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.painel-periodo label{display:flex;align-items:center;gap:4px}
+.ref-tri-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;align-items:end}
+.ref-tri-form input{width:100%;min-width:0;padding:8px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:8px}
+#refAno{padding:6px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:8px}
+@media(max-width:1050px){#alocacaoConteudo{grid-template-columns:1fr}.painel-moeda-conteudo{grid-template-columns:125px minmax(0,1fr)}}
+@media(max-width:680px){.painel-alocacao-geral{grid-template-columns:1fr;gap:14px}#graficoGlobal .allocation-chart{width:180px}.painel-moeda-conteudo{grid-template-columns:110px minmax(0,1fr)}.painel-moeda .allocation-chart{width:110px}#gruposGlobal .painel-classe{font-size:11px}#gruposGlobal .painel-classe b{font-size:12px}}

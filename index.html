@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.29</title>
-  <link rel="stylesheet" href="style.css?v=1.9.29">
-<link rel="stylesheet" href="ir.css?v=1.9.29">
+  <title>Planner Financeiro · v1.9.30</title>
+  <link rel="stylesheet" href="style.css?v=1.9.30">
+<link rel="stylesheet" href="ir.css?v=1.9.30">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.29 · Patrimônio e proventos</span>
+        <span>Versão 1.9.30 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -65,7 +65,9 @@
       </section>
       <section class="panel divisao painelClasses">
         <div class="panel-header"><div><h3>Distribuição por classe</h3><small>Patrimônio atual e percentual desejado</small></div><button type="button" class="secondary compact-button" id="editarMetasClasse">Definir metas</button></div>
-        <div id="barraGlobal"></div><div id="gruposGlobal"></div>
+        <div class="painel-alocacao-geral"><div id="graficoGlobal"></div><div class="painel-classe-lista"><div class="painel-legenda-cab"><span>Classe de ativo</span><span>Atual</span><span>Meta</span></div><div id="gruposGlobal"></div></div></div>
+        <div id="barraGlobal"></div>
+        <div class="painel-moedas"><div id="alocacaoConteudo"></div></div>
         <small id="notaGlobal"></small>
         <dialog id="metasClasseDialog" class="metas-classe-dialog">
           <form id="metasClasseForm">
@@ -78,9 +80,10 @@
       </section>
       <section class="panel painelProventos">
         <div class="panel-header"><div><h3>Proventos</h3><small id="painelFonteNota">Créditos líquidos registrados, sem previsões</small></div><button class="secondary compact-button" type="button" id="painelAbrirDividendos">Ver dividendos</button></div>
-        <div class="painel-fonte"><label for="painelFonteProventos">Fonte dos dados</label><select id="painelFonteProventos"><option value="bastter">Histórico Bastter · R$</option><option value="creditos">Créditos confirmados no Planner</option></select></div>
+        <div class="painel-fonte"><label for="painelFonteProventos">Fonte dos dados</label><select id="painelFonteProventos"><option value="bastter">Histórico Bastter · R$</option><option value="creditos">Créditos confirmados no Planner</option><option value="relatorio">Histórico trimestral informado · R$</option></select></div>
         <div class="painel-proventos-cards" id="painelProventosCards"></div>
         <div class="painel-trimestre-header"><div><h3>Evolução trimestral</h3><small id="painelCrescimento"></small></div><label id="painelMoedaLabel">Moeda <select id="painelMoedaProventos"><option value="BRL">R$ Real</option><option value="USD">US$ Dólar</option></select></label></div>
+        <div class="painel-fonte painel-periodo"><label>De <select id="painelAnoInicio"></select></label><label>Até <select id="painelAnoFim"></select></label><button type="button" class="secondary compact-button" id="painelHistoricoCompleto">Todo o histórico</button><button type="button" class="secondary compact-button" id="painelEditarHistorico">Cadastrar histórico</button></div>
         <div id="painelTrimestres" class="painel-trimestres"></div>
         <small class="painel-nota" id="painelNotaProventos"></small>
       </section>
@@ -116,23 +119,7 @@
       </section>
 
       </details>
-      <details class="extrasWM painel-detalhes"><summary>Ver alocação por moeda e indicadores</summary><section class="dashboard-grid">
-        <article class="panel allocation-panel">
-          <div class="panel-header">
-            <div>
-              <h3>Alocação por categoria</h3>
-              <small>Distribuição pelo valor de mercado em cada moeda</small>
-            </div>
-          </div>
-
-          <div class="allocation-content" id="alocacaoConteudo">
-            <div class="chart-empty">
-              <strong>Adicione ativos para visualizar a alocação.</strong>
-              <span>O gráfico será atualizado automaticamente.</span>
-            </div>
-          </div>
-        </article>
-
+      <details class="extrasWM painel-detalhes"><summary>Ver indicadores complementares</summary><section class="dashboard-grid">
         <article class="panel indicators-panel">
           <div class="panel-header">
             <div>
@@ -465,10 +452,21 @@
 
             <details class="boxAgenda" id="refPainel"><summary>Histórico mensal consolidado · R$</summary>
               <p>Referência do calendário, independente dos filtros. Não será somada aos créditos nem usada no IR. O último mês pode incluir previsões.</p>
-              <label>Ano, total do calendário, janeiro a dezembro, total pago e a receber em reais, sem separador de milhar<textarea rows="3" id="refEntrada" style="width:100%"></textarea></label>
-              <button id="refSalvar" type="button">Salvar referência</button> <button id="refExcluir" type="button">Remover referência</button><p id="refErro" role="alert"></p><div id="refResumo"></div>
+              <label>Um ano por linha: ano, total do calendário, janeiro a dezembro, total pago e a receber em reais, sem separador de milhar<textarea rows="3" id="refEntrada" style="width:100%"></textarea></label>
+              <button id="refSalvar" type="button">Adicionar / atualizar anos</button> <label>Ver ano <select id="refAno"></select></label> <button id="refExcluir" type="button">Remover ano selecionado</button><p id="refErro" role="alert"></p><div id="refResumo"></div>
             </details>
           <div id="refCards"></div>
+          <details class="boxAgenda" id="refTriPainel"><summary>Histórico trimestral de relatórios · R$</summary>
+            <p>Informe apenas os proventos efetivamente recebidos. Deixe em branco os trimestres sem informação; zero é um valor válido. Não será somado a outras fontes nem usado no IR.</p>
+            <form id="refTriForm" class="ref-tri-form">
+              <label>Ano <input type="number" id="refTriAno" min="2000" max="2099" required></label>
+              <label>1º trimestre <input type="number" id="refTri0" min="0" max="9999999999" step="0.01" placeholder="R$"></label>
+              <label>2º trimestre <input type="number" id="refTri1" min="0" max="9999999999" step="0.01" placeholder="R$"></label>
+              <label>3º trimestre <input type="number" id="refTri2" min="0" max="9999999999" step="0.01" placeholder="R$"></label>
+              <label>4º trimestre <input type="number" id="refTri3" min="0" max="9999999999" step="0.01" placeholder="R$"></label>
+              <div><button type="submit">Salvar ano</button> <button type="button" class="secondary" id="refTriExcluir">Remover ano</button></div>
+            </form><p id="refTriErro" role="status"></p><div id="refTriAnos"></div>
+          </details>
           <h3>Por ativo · moeda e filtros selecionados</h3>
           <p id="notaCreditos"></p>
           <section class="passive-summary dividends-summary" aria-label="Resumo de dividendos recebidos">
@@ -939,13 +937,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.29"></script>
-  <script src="fiscal.js?v=1.9.29"></script>
-  <script src="painel-ir.js?v=1.9.29"></script>
-  <script src="cliente.js?v=1.9.29"></script>
-  <script src="relatorio.js?v=1.9.29"></script>
-  <script src="bastter-ir.js?v=1.9.29"></script>
-  <script src="referencia.js?v=1.9.29"></script>
-  <script src="app.js?v=1.9.29"></script>
+  <script src="patrimonio.js?v=1.9.30"></script>
+  <script src="fiscal.js?v=1.9.30"></script>
+  <script src="painel-ir.js?v=1.9.30"></script>
+  <script src="cliente.js?v=1.9.30"></script>
+  <script src="relatorio.js?v=1.9.30"></script>
+  <script src="bastter-ir.js?v=1.9.30"></script>
+  <script src="referencia.js?v=1.9.30"></script>
+  <script src="app.js?v=1.9.30"></script>
 </body>
 </html>
