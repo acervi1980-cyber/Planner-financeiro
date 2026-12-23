@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.32</title>
-  <link rel="stylesheet" href="style.css?v=1.9.32">
-<link rel="stylesheet" href="ir.css?v=1.9.32">
+  <title>Planner Financeiro · v1.9.33</title>
+  <link rel="stylesheet" href="style.css?v=1.9.33">
+<link rel="stylesheet" href="ir.css?v=1.9.33">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.32 · Patrimônio e proventos</span>
+        <span>Versão 1.9.33 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -466,6 +466,12 @@
               <label>4º trimestre <input type="number" id="refTri3" min="0" max="9999999999" step="0.01" placeholder="R$"></label>
               <div><button type="submit">Salvar ano</button> <button type="button" class="secondary" id="refTriExcluir">Remover ano</button></div>
             </form><p id="refTriErro" role="status"></p><div id="refTriAnos"></div>
+          </details>
+          <details class="boxAgenda" id="refEstPainel"><summary>Estimativas antigas para o gráfico · R$</summary>
+            <p>Use valores aproximados de anos anteriores apenas para visualizar a evolução trimestral. Não representam créditos recebidos, não alteram a carteira nem entram no IR. Calendário mensal cadastrado tem prioridade.</p>
+            <label>Uma linha por ano, no formato EST;ano;T1;T2;T3;T4. Use - quando não houver informação.<textarea rows="8" id="refEstEntrada" style="width:100%" placeholder="EST;2020;100;200;300;400"></textarea></label>
+            <button id="refEstSalvar" type="button">Importar estimativas</button> <button id="refEstExcluir" type="button" class="secondary">Remover estimativas</button>
+            <p id="refEstStatus" role="status"></p><div id="refEstAnos"></div>
           </details>
           <h3>Por ativo · moeda e filtros selecionados</h3>
           <p id="notaCreditos"></p>
@@ -937,13 +943,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.32"></script>
-  <script src="fiscal.js?v=1.9.32"></script>
-  <script src="painel-ir.js?v=1.9.32"></script>
-  <script src="cliente.js?v=1.9.32"></script>
-  <script src="relatorio.js?v=1.9.32"></script>
-  <script src="bastter-ir.js?v=1.9.32"></script>
-  <script src="referencia.js?v=1.9.32"></script>
-  <script src="app.js?v=1.9.32"></script>
+  <script src="patrimonio.js?v=1.9.33"></script>
+  <script src="fiscal.js?v=1.9.33"></script>
+  <script src="painel-ir.js?v=1.9.33"></script>
+  <script src="cliente.js?v=1.9.33"></script>
+  <script src="relatorio.js?v=1.9.33"></script>
+  <script src="bastter-ir.js?v=1.9.33"></script>
+  <script src="referencia.js?v=1.9.33"></script>
+  <script src="app.js?v=1.9.33"></script>
 </body>
 </html>
