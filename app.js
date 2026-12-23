@@ -1048,7 +1048,6 @@ function atualizar() {
   const aberto = ativos.find(a=>a.id===ativoNoDrawerId);
   if (aberto) pintarIndicadores(aberto);
   atualizarIndicadores(totais, possuiBRL, possuiUSD);
-  renderizarAlocacao();
 
   salvarLocalmente();
   atualizarRendaPassiva();
@@ -1146,14 +1145,14 @@ function agruparAlocacao(codigoMoeda) {
     .sort((a, b) => b.valor - a.valor);
 }
 
-function renderizarAlocacao() {
-  const mapa=calcularClassesPainel(ativos);
+function renderizarAlocacao(divisao) {
+  const mapa=divisao.mapa;
   const grupos=classesComOutros.map(([nome],i)=>({nome,...mapa.get(nome),cor:coresClasses[i]}));
   alocacaoConteudo.innerHTML=["BRL","USD"].map(m=>{
     const real=m==="BRL",total=grupos.reduce((s,g)=>s+g[real?"br":"usd"],0);
     const dados=grupos.filter(g=>g[real?"br":"usd"]>0).map(g=>({...g,valor:g[real?"br":"usd"]}));
-    const titulo=real?"Carteira em reais":"Carteira em dólares";
-    const subtitulo=real?"Foco em renda e dividendos":"Foco em crescimento patrimonial";
+    const titulo=real?"Carteira em reais":divisao.temBTC?"Dólares e Bitcoin":"Carteira em dólares";
+    const subtitulo=real?"Foco em renda e dividendos":divisao.pendente?"Subtotal em USD · Bitcoin aguarda câmbio":"Foco em crescimento patrimonial";
     return `<article class="painel-moeda"><h4>${titulo}</h4><small>${subtitulo}</small><div class="painel-moeda-conteudo">${roscaPainel(dados,total,m)}<div class="painel-moeda-legenda">${dados.map(g=>`<div><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}</span><b>${formatarPercentual(g.valor/total*100)}</b></div>`).join("")||"<small>Sem valor de mercado registrado.</small>"}</div></div></article>`;
   }).join("");
 }
@@ -3572,6 +3571,25 @@ function calcularClassesPainel(lista,fx){
   }
   return mapa;
 }
+// Só altera a divisão visual do Dashboard. A moeda dos ativos, o IR,
+ // os movimentos e o patrimônio consolidado continuam na base original.
+function dividirMoedasPainel(lista,fx){
+  const mapa=calcularClassesPainel(lista,fx),btc=mapa.get("Bitcoin");
+  const cotacao=Number.isFinite(fx)&&fx>0?fx:null,btcReal=btc.br;
+  const pendente=btcReal>0&&!cotacao;
+  btc.br=0;
+  if(cotacao)btc.usd+=btcReal/cotacao;
+  const totais=[...mapa.values()].reduce((s,g)=>({br:s.br+g.br,usd:s.usd+g.usd}),{br:0,usd:0});
+  return {mapa,...totais,temBTC:btc.n>0,pendente,btcReal};
+}
+function valorClassePainel(g,fx){
+  if(g.sem===g.n&&g.n)return "Sem cotação";
+  if(g.nome!=="Bitcoin")return dinheiroWM(g.valor);
+  const taxa=Number.isFinite(fx)&&fx>0?fx:null;
+  if(!taxa&&g.br>0)return dinheiroWM(g.br)+(g.usd>0?" + "+dinheiroWM(g.usd,"USD"):"")+" · câmbio pendente";
+  const usd=g.usd+(taxa?g.br/taxa:0);
+  return dinheiroWM(usd,"USD")+(g.valor!==null?" · "+dinheiroWM(g.valor):"");
+}
 function navegarPainel(view){
   abrirView(view);history.replaceState(null,"","#"+view);
 }
@@ -3590,7 +3608,7 @@ function apresentarClassesPainel(r,fx,parcial){
   campoWM("barraGlobal").innerHTML=grupos.filter(g=>g.peso>0).map(g=>`<span style="background:${g.cor};width:${g.peso}%"></span>`).join("");
   const exibidos=grupos.filter(g=>g.n||g.meta);
   campoWM("graficoGlobal").innerHTML=roscaPainel(grupos,r.total,"BRL");
-  campoWM("gruposGlobal").innerHTML=exibidos.length?exibidos.map(g=>`<button type="button" class="painel-classe" data-painel-filtro="${escaparHtml(g.filtro)}"><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}<small>${g.sem===g.n&&g.n?"Sem cotação":dinheiroWM(g.valor)} · ${g.n} ativo(s)</small></span><b>${g.peso===null?"—":formatarPercentual(g.peso)}</b><span class="painel-meta-valor">${comMetas?formatarPercentual(g.meta):"—"}${comMetas&&!parcial&&g.peso!==null?`<small>${g.peso-g.meta>0?"+":""}${(g.peso-g.meta).toFixed(2).replace(".",",")} p.p.</small>`:""}</span></button>`).join(""):"<p>Cadastre ativos ou defina metas para acompanhar sua distribuição.</p>";
+  campoWM("gruposGlobal").innerHTML=exibidos.length?exibidos.map(g=>`<button type="button" class="painel-classe" data-painel-filtro="${escaparHtml(g.filtro)}"><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}<small>${valorClassePainel(g,fx)} · ${g.n} ativo(s)</small></span><b>${g.peso===null?"—":formatarPercentual(g.peso)}</b><span class="painel-meta-valor">${comMetas?formatarPercentual(g.meta):"—"}${comMetas&&!parcial&&g.peso!==null?`<small>${g.peso-g.meta>0?"+":""}${(g.peso-g.meta).toFixed(2).replace(".",",")} p.p.</small>`:""}</span></button>`).join(""):"<p>Cadastre ativos ou defina metas para acompanhar sua distribuição.</p>";
 
 }
 function calcularProventosPainel(lista,hoje){
@@ -3745,9 +3763,12 @@ function apresentarTotal(){
   const parcial=suspensos.length>0||r.sem.length>0||r.total==null||r.antigas.length>0||falhaFX||antigo;
   campoWM("rotuloTotal").textContent=parcial?"Patrimônio parcial em reais":"Patrimônio total de mercado";
   campoWM("totalGlobal").textContent=dinheiroWM(r.total);
-  campoWM("valorBR").textContent=dinheiroWM(r.br);
-  campoWM("valorUS").textContent=dinheiroWM(r.usd,"USD");
-  campoWM("valorConvertido").textContent=fx?dinheiroWM(r.usd*fx):"Aguardando câmbio";
+  const divisao=dividirMoedasPainel(ativos,fx);
+  campoWM("rotuloCarteiraUSD").textContent=divisao.temBTC?"Dólares e Bitcoin":"Carteira em dólares";
+  campoWM("valorBR").textContent=dinheiroWM(divisao.br);
+  campoWM("valorUS").textContent=dinheiroWM(divisao.usd,"USD");
+  campoWM("valorConvertido").textContent=divisao.pendente?"Subtotal USD · BTC aguarda câmbio":fx?dinheiroWM(divisao.usd*fx):"Aguardando câmbio";
+  renderizarAlocacao(divisao);
   campoWM("fxBotao").textContent=fx?"↻ US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" · "+formatarData(cambioWM.data)+" · "+cambioWM.fonte:"↻ Consultar dólar";
   campoWM("alertaGlobal").textContent=[
     suspensos.length?"Saldo em revisão, fora do total: "+suspensos.map(a=>a.t).join(", "):"",
@@ -3759,9 +3780,7 @@ function apresentarTotal(){
   ].filter(Boolean).join(" • ");
   apresentarClassesPainel(r,fx,parcial);
   apresentarProventosPainel();
-  const btc=reservasBTC(),taxa=taxaReferencia(cambioWM,falhaFX,diaBrasil());
-  const equiv=btc.length&&taxa&&btc.every(a=>a.cot>0)?dinheiroWM(btc.reduce((s,a)=>s+a.q*a.cot,0)/taxa,"USD"):"";
-  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS e demais ETFs internacionais estão na mesma classe. Reservas cadastradas estão incluídas."+(equiv?" BTC equivalente a "+equiv+" (já incluído em reais).":"");
+  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS e demais ETFs internacionais estão na mesma classe. Reservas cadastradas estão incluídas."+(divisao.temBTC?" Bitcoin integra a visão em dólares, convertido pelo câmbio do painel quando necessário. Sua moeda de registro não foi alterada."+ (divisao.pendente?" Valor em reais mantido no total geral, conversão para USD pendente.":""):"");
 }
 async function mercadoWM(tipo,symbol=""){
   if(tipo==="fx"){
