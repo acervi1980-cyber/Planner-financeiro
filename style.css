@@ -2335,3 +2335,38 @@ html[data-theme="dark"] .asset-logo.has-image {
 .passive-summary-brasil { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0 0; }
 .passive-summary-brasil .card-detail { display: block; }
 @media (max-width: 620px) { .passive-summary-brasil { grid-template-columns: 1fr; } }
+
+
+/* Dashboard 1.9.28 */
+.painelClasses,.painelProventos{margin-bottom:16px}
+#gruposGlobal{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+#gruposGlobal .painel-classe{display:grid;gap:4px;text-align:left;align-content:start;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;font-weight:500}
+#gruposGlobal .painel-classe:hover,#gruposGlobal .painel-classe:focus-visible{border-color:var(--green);background:var(--green-soft)}
+#gruposGlobal .painel-classe b{font-size:24px;margin:2px 0;font-variant-numeric:tabular-nums}
+#gruposGlobal .painel-classe small{font-size:12px;color:var(--muted);font-weight:400;overflow-wrap:anywhere}
+.painel-proventos-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 22px}
+.painel-proventos-cards article{display:grid;gap:5px;border:1px solid var(--line);background:var(--green-soft);padding:14px;border-radius:12px;min-width:0}
+.painel-proventos-cards small,.painel-proventos-cards span,.painel-trimestre-header small,.painel-nota{color:var(--muted);font-size:12px}
+.painel-proventos-cards strong{font-size:clamp(16px,2vw,24px);overflow-wrap:anywhere;color:var(--text);font-variant-numeric:tabular-nums}
+.painel-trimestre-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.painel-trimestre-header label{font-size:12px;display:flex;align-items:center;gap:6px}
+.painel-trimestre-header select{background:var(--input);color:var(--text);border:1px solid var(--line);padding:7px;border-radius:8px}
+.painel-trimestres{display:grid;grid-template-columns:repeat(8,minmax(77px,1fr));gap:8px;overflow-x:auto;padding:16px 0 10px}
+.painel-trimestre{text-align:center;display:grid;grid-template-rows:minmax(28px,auto) 95px auto;gap:6px;align-items:end;font-size:11px;font-variant-numeric:tabular-nums}
+.painel-trimestre span{overflow-wrap:anywhere}
+.painel-barra-tri{height:95px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
+.painel-barra-tri i{width:60%;max-width:48px;background:#239c79;border-radius:5px 5px 0 0}
+.painel-trimestre.parcial i{background:#d6a63d}
+.painel-nota{display:block;line-height:1.5}
+.painel-detalhes{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;margin:12px 0}
+.painel-detalhes summary{cursor:pointer;font-weight:600}
+.painel-detalhes[open] summary{margin-bottom:14px}
+.painel-abrir-carteira{width:100%;margin:4px 0 16px}
+.metas-classe-dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:min(520px,calc(100vw - 24px));width:100%;max-height:90vh;overflow:auto}
+.metas-classe-dialog::backdrop{background:#0008}
+.metas-classe-dialog p{font-size:13px;color:var(--muted);margin:10px 0}
+#metasClasseCampos{display:grid;gap:7px}
+#metasClasseCampos label{display:grid;grid-template-columns:1fr 85px 15px;align-items:center;gap:5px;font-size:13px}
+#metasClasseCampos input{width:100%;background:var(--input);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:6px}
+.metas-acoes{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+@media(max-width:550px){.painel-proventos-cards{grid-template-columns:1fr}.painel-proventos-cards article{grid-template-columns:1fr 1fr;align-items:center}.painel-proventos-cards small{grid-column:1/-1}.painel-proventos-cards span{text-align:right}#gruposGlobal{grid-template-columns:repeat(2,minmax(0,1fr))}}

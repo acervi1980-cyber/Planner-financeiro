@@ -523,21 +523,28 @@ function rotuloCategoriaCarteira(categoriaAtivo) {
   return rotulos[categoriaAtivo] || categoriaAtivo;
 }
 
+const CLASSES_PAINEL = [
+  ["Ações Brasil","Ação"],["FIIs","FII"],["Stocks","Stock"],["REITs","REIT"],
+  ["Europa","classe:Europa"],["ETFs exterior","classe:ETFs exterior"],["ETFs Brasil","ETF Brasil"],
+  ["BDRs","BDR"],["Renda fixa","Renda Fixa"],["Reservas","classe:Reservas"],["Bitcoin","classe:Bitcoin"]
+];
+const coresClasses=["#239c79","#d6a63d","#5489c7","#9276c4","#d67e5c","#519ca8","#8ba755","#a97d60","#647b96","#7d9b8c","#e49d39","#9c9295"];
+function classePainel(a){
+  if(a.c==="Reserva de valor")return /^(BTC|BITCOIN)$/.test(a.t)?"Bitcoin":"Reservas";
+  if(Patrimonio.lse(a)||(a.c==="ETF Internacional"&&/\.L$/.test(a.tickerMercado||a.t)))return "Europa";
+  return ({"Ação":"Ações Brasil","FII":"FIIs","Stock":"Stocks","REIT":"REITs","ETF Internacional":"ETFs exterior","ETF Brasil":"ETFs Brasil","BDR":"BDRs","Renda Fixa":"Renda fixa"})[a.c]||"Outros";
+}
+function correspondeClassePainel(a,cat){
+  return cat==="Todos"||(cat.startsWith("classe:")?classePainel(a)===cat.slice(7):a.c===cat);
+}
 function atualizarFiltrosRapidosCategoria() {
   if (!categoryQuickFilters || !filtroCategoria) return;
-
-  const contagens = ativos.filter(a=>a.q>0).reduce((mapa, ativo) => {
-    mapa.set(ativo.c, (mapa.get(ativo.c) || 0) + 1);
-    return mapa;
-  }, new Map());
-
-  const ordem = ["Todos", "Ação", "FII", "Stock", "REIT", "ETF Brasil", "ETF Internacional", "BDR", "Renda Fixa", "Reserva de valor"];
-  const categorias = ordem.filter((cat) => cat === "Todos" || contagens.has(cat));
-  const selecionada = filtroCategoria.value || "Todos";
-
-  categoryQuickFilters.innerHTML = categorias.map((cat) => {
-    const quantidadeCategoria = cat === "Todos" ? ativos.filter(a=>a.q>0).length : (contagens.get(cat) || 0);
-    return `<button type="button" class="category-chip ${selecionada === cat ? "active" : ""}" data-category-filter="${escaparHtml(cat)}">${escaparHtml(rotuloCategoriaCarteira(cat))}<span>${quantidadeCategoria}</span></button>`;
+  const posicoes=ativos.filter(a=>a.q>0);
+  const categorias=[["Todos","Todos"],...CLASSES_PAINEL,["Outros","classe:Outros"]];
+  const selecionada=filtroCategoria.value||"Todos";
+  categoryQuickFilters.innerHTML=categorias.filter(([nome,cat])=>cat==="Todos"||posicoes.some(a=>correspondeClassePainel(a,cat))||cat===selecionada).map(([nome,cat])=>{
+    const n=posicoes.filter(a=>correspondeClassePainel(a,cat)).length;
+    return `<button type="button" class="category-chip ${selecionada===cat?"active":""}" aria-pressed="${selecionada===cat}" data-category-filter="${escaparHtml(cat)}">${escaparHtml(nome)}<span>${n}</span></button>`;
   }).join("");
 }
 
@@ -551,7 +558,7 @@ function obterAtivosVisiveis() {
       const textoBusca = ativo.t.toLocaleUpperCase("pt-BR");
       const correspondeBusca = !termo || textoBusca.includes(termo);
       const correspondeCategoria =
-        categoriaSelecionada === "Todos" || ativo.c === categoriaSelecionada;
+        correspondeClassePainel(ativo,categoriaSelecionada);
       const correspondeFavorito = !filtrarFavoritos || ativo.favorito;
 
       return ativo.q>0 && correspondeBusca && correspondeCategoria && correspondeFavorito;
@@ -2652,7 +2659,11 @@ function abrirView(nomeView) {
   const painelReserva=document.getElementById("viewReservas");
   painelReserva.hidden=!reservas;
   painelReserva.classList.toggle("active",reservas);
-  const dashboardAtivo = !reservas && !tri && !fiscal && !rendaAtiva && !movimentacoesAtiva && !dividendosAtiva;
+  const carteiraAtiva=nomeView==="carteira";
+  const viewCarteira=document.getElementById("viewCarteira");
+  viewCarteira.hidden=!carteiraAtiva;
+  viewCarteira.classList.toggle("active",carteiraAtiva);
+  const dashboardAtivo = !carteiraAtiva && !reservas && !tri && !fiscal && !rendaAtiva && !movimentacoesAtiva && !dividendosAtiva;
 
   viewDashboard.hidden = !dashboardAtivo;
   viewDashboard.classList.toggle("active", dashboardAtivo);
@@ -2661,7 +2672,10 @@ function abrirView(nomeView) {
   viewMovimentacoes.hidden = !movimentacoesAtiva;
   viewMovimentacoes.classList.toggle("active", movimentacoesAtiva);
 
-  if(reservas){
+  if(carteiraAtiva){
+    tituloPagina.textContent="Carteira";
+    subtituloPagina.textContent="Ativos por classe, cotações e movimentações";
+  }else if(reservas){
     tituloPagina.textContent="Reserva de valor";
     subtituloPagina.textContent="Saldos e cotações manuais";
     renderizarReservas();
@@ -3581,6 +3595,103 @@ const dinheiroWM=(v,m="BRL")=>v==null?"—":formatarMoeda(v,m);
 const paletaWM=["#27aa82","#e5b54a","#6097d2","#a18cd5","#de8061","#65c3c8","#98ae66"];
 let cambioWM=null, falhaFX=false, mesWM="", pedindoFX;
 try{cambioWM=JSON.parse(localStorage.getItem("planner-usdbrl-v1"))}catch{}
+const META_CLASSE_KEY="planner-metas-classe-v1";
+const classesComOutros=[...CLASSES_PAINEL,["Outros","classe:Outros"]];
+let metasClasse={};
+try{
+  const salvas=JSON.parse(localStorage.getItem(META_CLASSE_KEY)||"{}");
+  if(salvas&&typeof salvas==="object")for(const [nome] of classesComOutros){
+    if(Number.isFinite(salvas[nome])&&salvas[nome]>=0&&salvas[nome]<=100)metasClasse[nome]=salvas[nome];
+  }
+}catch{}
+function calcularClassesPainel(lista,fx){
+  const mapa=new Map(classesComOutros.map(([nome])=>[nome,{br:0,usd:0,n:0,sem:0}]));
+  for(const a of lista.filter(a=>a.q>0)){
+    const g=mapa.get(classePainel(a));g.n++;
+    if(!(a.cot>0)){g.sem++;continue}
+    g[a.m==="USD"?"usd":"br"]+=a.q*a.cot;
+  }
+  return mapa;
+}
+function navegarPainel(view){
+  abrirView(view);history.replaceState(null,"","#"+view);
+}
+function apresentarClassesPainel(r,fx,parcial){
+  const mapa=calcularClassesPainel(ativos,fx);
+  const comMetas=Object.keys(metasClasse).length>0;
+  const grupos=classesComOutros.map(([nome,filtro],i)=>{
+    const g=mapa.get(nome), valor=g.usd&&!fx?null:g.br+g.usd*(fx||0);
+    return {nome,filtro,...g,valor,peso:r.total>0&&valor!==null?100*valor/r.total:null,meta:metasClasse[nome]||0,cor:coresClasses[i]};
+  });
+  campoWM("barraGlobal").innerHTML=grupos.filter(g=>g.peso>0).map(g=>`<span style="background:${g.cor};width:${g.peso}%"></span>`).join("");
+  const exibidos=grupos.filter(g=>g.n||g.meta);
+  campoWM("gruposGlobal").innerHTML=exibidos.length?exibidos.map(g=>`<button type="button" class="painel-classe" data-painel-filtro="${escaparHtml(g.filtro)}"><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}</span><b>${g.peso===null?"—":formatarPercentual(g.peso)}</b><small>${g.sem===g.n&&g.n?"Sem cotação":dinheiroWM(g.valor)}</small>${comMetas?`<small>Meta: ${formatarPercentual(g.meta)}${!parcial&&g.peso!==null?" · Diferença: "+(g.peso-g.meta>0?"+":"")+(g.peso-g.meta).toFixed(2).replace(".",",")+" p.p.":""}</small>`:""}<small>${g.n} ativo(s) · Ver carteira →</small></button>`).join(""):"<p>Cadastre ativos ou defina metas para acompanhar sua distribuição.</p>";
+}
+function calcularProventosPainel(lista,hoje){
+  const ano=hoje.slice(0,4),mes=hoje.slice(0,7),tri=Math.floor((Number(hoje.slice(5,7))-1)/3);
+  const resumo={BRL:{mes:0,tri:0,ano:0},USD:{mes:0,tri:0,ano:0}}, series={BRL:new Map(),USD:new Map()};
+  for(const a of lista){
+    const moeda=a.m==="USD"?"USD":"BRL";
+    for(const m of a.movimentacoes||[]){
+      if(m.tipo!=="rendimento"||!/^\d{4}-\d{2}-\d{2}$/.test(m.data||"")||m.data>hoje||!Number.isFinite(m.preco))continue;
+      const y=Number(m.data.slice(0,4)),q=Math.floor((Number(m.data.slice(5,7))-1)/3);
+      if(q<0||q>3)continue;
+      const cent=Math.round(m.preco*100), chave=y*4+q, mapa=series[moeda];
+      mapa.set(chave,(mapa.get(chave)||0)+cent);
+      if(m.data.startsWith(ano)){
+        resumo[moeda].ano+=cent;
+        if(q===tri)resumo[moeda].tri+=cent;
+        if(m.data.startsWith(mes))resumo[moeda].mes+=cent;
+      }
+    }
+  }
+  return {resumo,series,atual:Number(ano)*4+tri};
+}
+function apresentarProventosPainel(){
+  const hoje=diaBrasil(),r=calcularProventosPainel(ativos,hoje);
+  campoWM("painelProventosCards").innerHTML=[["mes","Neste mês"],["tri","Neste trimestre"],["ano","Neste ano"]].map(([k,label])=>`<article><small>${label}</small><strong>${formatarMoeda(r.resumo.BRL[k]/100,"BRL")}</strong><span>${formatarMoeda(r.resumo.USD[k]/100,"USD")}</span></article>`).join("");
+  const moeda=campoWM("painelMoedaProventos").value, serie=r.series[moeda];
+  const chaves=Array.from({length:8},(_,i)=>r.atual-7+i);
+  const max=Math.max(1,...chaves.map(k=>serie.get(k)||0));
+  campoWM("painelTrimestres").innerHTML=chaves.map(k=>{
+    const valor=serie.get(k),texto=valor===undefined?"—":formatarMoeda(valor/100,moeda);
+    const rotulo=(k%4+1)+"T/"+String(Math.floor(k/4)).slice(-2);
+    return `<div class="painel-trimestre ${k===r.atual?"parcial":""}"><span>${texto}</span><div class="painel-barra-tri"><i style="height:${Math.max(0,(valor||0)/max*100)}%"></i></div><b>${rotulo}${k===r.atual?"*":""}</b></div>`;
+  }).join("");
+  const anterior=serie.get(r.atual-2),ultimo=serie.get(r.atual-1);
+  campoWM("painelCrescimento").textContent=anterior>0&&ultimo!==undefined?"Variação entre os dois últimos trimestres completos: "+formatarPercentual((ultimo/anterior-1)*100):"Sem base registrada para comparar os dois últimos trimestres completos.";
+}
+campoWM("painelMoedaProventos").onchange=apresentarProventosPainel;
+campoWM("painelAbrirCarteira").onclick=()=>navegarPainel("carteira");
+campoWM("painelAbrirDividendos").onclick=()=>navegarPainel("dividendos");
+campoWM("gruposGlobal").onclick=e=>{
+  const b=e.target.closest("[data-painel-filtro]");if(!b)return;
+  filtroCategoria.value=b.dataset.painelFiltro;buscaAtivo.value="";somenteFavoritos.checked=false;
+  atualizar();navegarPainel("carteira");
+};
+campoWM("editarMetasClasse").onclick=()=>{
+  campoWM("metasClasseCampos").innerHTML=classesComOutros.map(([nome],i)=>`<label for="metaClasse${i}">${escaparHtml(nome)} <input id="metaClasse${i}" type="number" min="0" max="100" step="0.01" value="${metasClasse[nome]||0}"> %</label>`).join("");
+  campoWM("metasClasseStatus").textContent="";
+  campoWM("metasClasseDialog").showModal();
+};
+campoWM("cancelarMetasClasse").onclick=()=>campoWM("metasClasseDialog").close();
+function persistirMetasClasse(novas){
+  try{
+    localStorage.setItem(META_CLASSE_KEY,JSON.stringify(novas));metasClasse=novas;
+    campoWM("metasClasseDialog").close();apresentarTotal();
+  }catch{campoWM("metasClasseStatus").textContent="Não foi possível salvar as metas neste navegador."}
+}
+campoWM("metasClasseForm").onsubmit=e=>{
+  e.preventDefault();
+  const novas=Object.fromEntries(classesComOutros.map(([nome],i)=>[nome,Number(campoWM("metaClasse"+i).value)]));
+  const soma=Object.values(novas).reduce((s,v)=>s+Math.round(v*100),0);
+  if(Object.values(novas).some(v=>!Number.isFinite(v)||v<0||v>100)||soma!==10000){
+    campoWM("metasClasseStatus").textContent="A soma deve ser 100%. Total informado: "+formatarPercentual(soma/100);return;
+  }
+  persistirMetasClasse(novas);
+};
+campoWM("limparMetasClasse").onclick=()=>persistirMetasClasse({});
+
 function apresentarTotal(){
   const fx=cambioWM?.valor;
   const antigo=ativos.some(a=>a.q>0&&a.m==="USD") && fx && Math.abs(Date.now()-Date.parse(cambioWM.data))>8*86400000;
@@ -3601,11 +3712,11 @@ function apresentarTotal(){
     r.antigas.length?"Último preço salvo: "+r.antigas.join(", "):"",
     r.semPM.length?"Preço médio pendente: "+r.semPM.join(", "):""
   ].filter(Boolean).join(" • ");
-  campoWM("barraGlobal").innerHTML=r.grupos.map((g,i)=>`<span style="background:${paletaWM[i]};width:${100*g.peso}%"></span>`).join("");
-  campoWM("gruposGlobal").innerHTML=r.grupos.map((g,i)=>`<div><i style="background:${paletaWM[i]}"></i>${g.nome}<b>${g.peso==null?"—":formatarPercentual(100*g.peso)}</b>${dinheiroWM(g.convertido)}${g.moeda==="USD"?" · "+dinheiroWM(g.valor,"USD"):""}</div>`).join("");
+  apresentarClassesPainel(r,fx,parcial);
+  apresentarProventosPainel();
   const btc=reservasBTC(),taxa=taxaReferencia(cambioWM,falhaFX,diaBrasil());
   const equiv=btc.length&&taxa&&btc.every(a=>a.cot>0)?dinheiroWM(btc.reduce((s,a)=>s+a.q*a.cot,0)/taxa,"USD"):"";
-  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. ETFs irlandeses em dólar estão em Europa. Reservas cadastradas estão incluídas."+(equiv?" BTC equivalente a "+equiv+" (já incluído em reais).":"");
+  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS compatíveis estão em Europa. Reservas cadastradas estão incluídas."+(equiv?" BTC equivalente a "+equiv+" (já incluído em reais).":"");
 }
 async function mercadoWM(tipo,symbol=""){
   if(tipo==="fx"){
@@ -3755,9 +3866,11 @@ async function proventosUSD(a){
 document.getElementById("pdfCliente").onclick=abrirCliente;
 inicializarTema();
 carregarStatusCotacoes();
+const classeInicial=CLASSES_PAINEL.find(([,cat])=>ativos.some(a=>a.q>0&&correspondeClassePainel(a,cat)));
+if(classeInicial)filtroCategoria.value=classeInicial[1];
 atualizar();
 abrirView(
-  location.hash === "#reservas"?"reservas":location.hash === "#demonstrativos" ? "demonstrativos" : location.hash === "#imposto-de-renda" ? "imposto-de-renda" : location.hash === "#dividendos" ? "dividendos" : location.hash === "#renda-passiva"
+  location.hash === "#carteira"?"carteira":location.hash === "#reservas"?"reservas":location.hash === "#demonstrativos" ? "demonstrativos" : location.hash === "#imposto-de-renda" ? "imposto-de-renda" : location.hash === "#dividendos" ? "dividendos" : location.hash === "#renda-passiva"
     ? "renda-passiva"
     : location.hash === "#movimentacoes"
       ? "movimentacoes"

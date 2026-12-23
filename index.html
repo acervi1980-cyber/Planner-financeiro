@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.27</title>
-  <link rel="stylesheet" href="style.css?v=1.9.27">
-<link rel="stylesheet" href="ir.css?v=1.9.27">
+  <title>Planner Financeiro · v1.9.28</title>
+  <link rel="stylesheet" href="style.css?v=1.9.28">
+<link rel="stylesheet" href="ir.css?v=1.9.28">
 </head>
 <body>
   <div class="layout">
@@ -23,7 +23,7 @@
 
       <nav class="menu" aria-label="Menu principal">
         <a class="active" href="#dashboard" data-view="dashboard">Dashboard</a>
-        <a href="#carteira" data-scroll="carteira">Carteira</a>
+        <a href="#carteira" data-view="carteira">Carteira</a>
         <a href="#reservas" data-view="reservas">Reserva de valor</a>
         <a href="#renda-passiva" data-view="renda-passiva">Renda Passiva</a>
         <a href="#dividendos" data-view="dividendos">Dividendos</a>
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.27 · Patrimônio e proventos</span>
+        <span>Versão 1.9.28 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -63,10 +63,27 @@
         <div class="paises"><div><small>Brasil</small><strong id="valorBR"></strong></div>
           <div><small>Exterior em dólar</small><strong id="valorUS"></strong><span id="valorConvertido"></span></div></div>
       </section>
-      <section class="panel divisao"><h3>Participação no patrimônio</h3>
+      <section class="panel divisao painelClasses">
+        <div class="panel-header"><div><h3>Distribuição por classe</h3><small>Patrimônio atual e percentual desejado</small></div><button type="button" class="secondary compact-button" id="editarMetasClasse">Definir metas</button></div>
         <div id="barraGlobal"></div><div id="gruposGlobal"></div>
         <small id="notaGlobal"></small>
+        <dialog id="metasClasseDialog" class="metas-classe-dialog">
+          <form id="metasClasseForm">
+            <h3>Metas de alocação</h3><p>Defina os percentuais de acordo com sua estratégia. A soma deve ser 100%. As metas ficam salvas neste navegador.</p>
+            <div id="metasClasseCampos"></div>
+            <p id="metasClasseStatus" role="status"></p>
+            <div class="metas-acoes"><button type="button" class="secondary" id="cancelarMetasClasse">Cancelar</button><button type="button" class="secondary" id="limparMetasClasse">Remover metas</button><button type="submit">Salvar metas</button></div>
+          </form>
+        </dialog>
       </section>
+      <section class="panel painelProventos">
+        <div class="panel-header"><div><h3>Proventos recebidos</h3><small>Créditos líquidos registrados, sem previsões</small></div><button class="secondary compact-button" type="button" id="painelAbrirDividendos">Ver dividendos</button></div>
+        <div class="painel-proventos-cards" id="painelProventosCards"></div>
+        <div class="painel-trimestre-header"><div><h3>Evolução trimestral</h3><small id="painelCrescimento"></small></div><label>Moeda <select id="painelMoedaProventos"><option value="BRL">R$ Real</option><option value="USD">US$ Dólar</option></select></label></div>
+        <div id="painelTrimestres" class="painel-trimestres"></div>
+        <small class="painel-nota">Valores em moeda original. * Trimestre atual parcial; períodos sem lançamentos não confirmam ausência de pagamentos.</small>
+      </section>
+      <details class="extrasWM painel-detalhes"><summary>Ver custo de aquisição e resultado de mercado por moeda</summary>
       <div class="summary-toolbar" aria-label="Moeda do resumo">
         <div>
           <strong>Resultado por moeda</strong>
@@ -91,13 +108,14 @@
         </article>
 
         <article class="card">
-          <small>Lucro / Prejuízo</small>
+          <small>Variação de mercado (sem proventos)</small>
           <h2 id="lucroPrejuizo" class="neutral">R$ 0,00</h2>
           <span class="card-detail neutral" id="rentabilidadeCarteira">0,00%</span>
         </article>
       </section>
 
-      <details class="extrasWM"><summary>Ver alocação por moeda e indicadores</summary><section class="dashboard-grid">
+      </details>
+      <details class="extrasWM painel-detalhes"><summary>Ver alocação por moeda e indicadores</summary><section class="dashboard-grid">
         <article class="panel allocation-panel">
           <div class="panel-header">
             <div>
@@ -156,6 +174,9 @@
       </section>
 
       </details>
+      <button type="button" class="secondary painel-abrir-carteira" id="painelAbrirCarteira">Ver carteira completa</button>
+      </div>
+      <div class="app-view" id="viewCarteira" hidden>
       <section class="panel portfolio-panel" id="carteira">
         <div class="panel-header portfolio-header">
           <div>
@@ -201,7 +222,12 @@
               <option value="Stock">Stocks</option>
               <option value="REIT">REITs</option>
               <option value="ETF Brasil">ETF Brasil</option>
-              <option value="ETF Internacional">ETF Internacional</option>
+              <option value="ETF Internacional">ETF Internacional (todos)</option>
+              <option value="classe:Europa">Europa / UCITS</option>
+              <option value="classe:ETFs exterior">Outros ETFs internacionais</option>
+              <option value="classe:Bitcoin">Bitcoin</option>
+              <option value="classe:Reservas">Reservas (exceto Bitcoin)</option>
+              <option value="classe:Outros">Outros</option>
               <option value="BDR">BDRs</option>
               <option value="Renda Fixa">Renda Fixa</option><option>Reserva de valor</option>
             </select>
@@ -912,15 +938,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.27"></script>
-  <script src="fiscal.js?v=1.9.27"></script>
-  <script src="painel-ir.js?v=1.9.27"></script>
-  <script src="cliente.js?v=1.9.27"></script>
-  <script src="relatorio.js?v=1.9.27"></script>
-  <script src="bastter-ir.js?v=1.9.27"></script>
-  <script src="referencia.js?v=1.9.27"></script>
-  <script src="app.js?v=1.9.27"></script>
+  <script src="patrimonio.js?v=1.9.28"></script>
+  <script src="fiscal.js?v=1.9.28"></script>
+  <script src="painel-ir.js?v=1.9.28"></script>
+  <script src="cliente.js?v=1.9.28"></script>
+  <script src="relatorio.js?v=1.9.28"></script>
+  <script src="bastter-ir.js?v=1.9.28"></script>
+  <script src="referencia.js?v=1.9.28"></script>
+  <script src="app.js?v=1.9.28"></script>
 </body>
 </html>
-
-
