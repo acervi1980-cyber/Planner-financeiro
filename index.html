@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Planner Financeiro · v1.9.28</title>
-  <link rel="stylesheet" href="style.css?v=1.9.28">
-<link rel="stylesheet" href="ir.css?v=1.9.28">
+  <title>Planner Financeiro · v1.9.29</title>
+  <link rel="stylesheet" href="style.css?v=1.9.29">
+<link rel="stylesheet" href="ir.css?v=1.9.29">
 </head>
 <body>
   <div class="layout">
@@ -34,7 +34,7 @@
 
       <div class="sidebar-footer">
         <small>Planner Financeiro</small>
-        <span>Versão 1.9.28 · Patrimônio e proventos</span>
+        <span>Versão 1.9.29 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -77,11 +77,12 @@
         </dialog>
       </section>
       <section class="panel painelProventos">
-        <div class="panel-header"><div><h3>Proventos recebidos</h3><small>Créditos líquidos registrados, sem previsões</small></div><button class="secondary compact-button" type="button" id="painelAbrirDividendos">Ver dividendos</button></div>
+        <div class="panel-header"><div><h3>Proventos</h3><small id="painelFonteNota">Créditos líquidos registrados, sem previsões</small></div><button class="secondary compact-button" type="button" id="painelAbrirDividendos">Ver dividendos</button></div>
+        <div class="painel-fonte"><label for="painelFonteProventos">Fonte dos dados</label><select id="painelFonteProventos"><option value="bastter">Histórico Bastter · R$</option><option value="creditos">Créditos confirmados no Planner</option></select></div>
         <div class="painel-proventos-cards" id="painelProventosCards"></div>
-        <div class="painel-trimestre-header"><div><h3>Evolução trimestral</h3><small id="painelCrescimento"></small></div><label>Moeda <select id="painelMoedaProventos"><option value="BRL">R$ Real</option><option value="USD">US$ Dólar</option></select></label></div>
+        <div class="painel-trimestre-header"><div><h3>Evolução trimestral</h3><small id="painelCrescimento"></small></div><label id="painelMoedaLabel">Moeda <select id="painelMoedaProventos"><option value="BRL">R$ Real</option><option value="USD">US$ Dólar</option></select></label></div>
         <div id="painelTrimestres" class="painel-trimestres"></div>
-        <small class="painel-nota">Valores em moeda original. * Trimestre atual parcial; períodos sem lançamentos não confirmam ausência de pagamentos.</small>
+        <small class="painel-nota" id="painelNotaProventos"></small>
       </section>
       <details class="extrasWM painel-detalhes"><summary>Ver custo de aquisição e resultado de mercado por moeda</summary>
       <div class="summary-toolbar" aria-label="Moeda do resumo">
@@ -938,13 +939,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="patrimonio.js?v=1.9.28"></script>
-  <script src="fiscal.js?v=1.9.28"></script>
-  <script src="painel-ir.js?v=1.9.28"></script>
-  <script src="cliente.js?v=1.9.28"></script>
-  <script src="relatorio.js?v=1.9.28"></script>
-  <script src="bastter-ir.js?v=1.9.28"></script>
-  <script src="referencia.js?v=1.9.28"></script>
-  <script src="app.js?v=1.9.28"></script>
+  <script src="patrimonio.js?v=1.9.29"></script>
+  <script src="fiscal.js?v=1.9.29"></script>
+  <script src="painel-ir.js?v=1.9.29"></script>
+  <script src="cliente.js?v=1.9.29"></script>
+  <script src="relatorio.js?v=1.9.29"></script>
+  <script src="bastter-ir.js?v=1.9.29"></script>
+  <script src="referencia.js?v=1.9.29"></script>
+  <script src="app.js?v=1.9.29"></script>
 </body>
 </html>
