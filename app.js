@@ -525,16 +525,20 @@ function rotuloCategoriaCarteira(categoriaAtivo) {
 
 const CLASSES_PAINEL = [
   ["Ações Brasil","Ação"],["FIIs","FII"],["Stocks","Stock"],["REITs","REIT"],
-  ["Europa","classe:Europa"],["ETFs exterior","classe:ETFs exterior"],["ETFs Brasil","ETF Brasil"],
+  ["ETFs Internacionais","ETF Internacional"],["ETFs Brasil","ETF Brasil"],
   ["BDRs","BDR"],["Renda fixa","Renda Fixa"],["Reservas","classe:Reservas"],["Bitcoin","classe:Bitcoin"]
 ];
-const coresClasses=["#239c79","#d6a63d","#5489c7","#9276c4","#d67e5c","#519ca8","#8ba755","#a97d60","#647b96","#7d9b8c","#e49d39","#9c9295"];
+const coresClasses=["#239c79","#d6a63d","#5489c7","#9276c4","#d67e5c","#8ba755","#a97d60","#647b96","#7d9b8c","#e49d39","#9c9295"];
 function classePainel(a){
   if(a.c==="Reserva de valor")return /^(BTC|BITCOIN)$/.test(a.t)?"Bitcoin":"Reservas";
-  if(Patrimonio.lse(a)||(a.c==="ETF Internacional"&&/\.L$/.test(a.tickerMercado||a.t)))return "Europa";
-  return ({"Ação":"Ações Brasil","FII":"FIIs","Stock":"Stocks","REIT":"REITs","ETF Internacional":"ETFs exterior","ETF Brasil":"ETFs Brasil","BDR":"BDRs","Renda Fixa":"Renda fixa"})[a.c]||"Outros";
+  return ({"Ação":"Ações Brasil","FII":"FIIs","Stock":"Stocks","REIT":"REITs","ETF Internacional":"ETFs Internacionais","ETF Brasil":"ETFs Brasil","BDR":"BDRs","Renda Fixa":"Renda fixa"})[a.c]||"Outros";
 }
 function correspondeClassePainel(a,cat){
+  // Subfiltros opcionais, sem criar classes ou metas adicionais.
+  if(cat==="classe:Europa"||cat==="classe:ETFs exterior"){
+    const londres=a.c==="ETF Internacional"&&(!!Patrimonio.lse(a)||/\.L$/.test(a.tickerMercado||a.t));
+    return a.c==="ETF Internacional"&&(cat==="classe:Europa"?londres:!londres);
+  }
   return cat==="Todos"||(cat.startsWith("classe:")?classePainel(a)===cat.slice(7):a.c===cat);
 }
 function atualizarFiltrosRapidosCategoria() {
@@ -3544,13 +3548,21 @@ let cambioWM=null, falhaFX=false, mesWM="", pedindoFX;
 try{cambioWM=JSON.parse(localStorage.getItem("planner-usdbrl-v1"))}catch{}
 const META_CLASSE_KEY="planner-metas-classe-v1";
 const classesComOutros=[...CLASSES_PAINEL,["Outros","classe:Outros"]];
-let metasClasse={};
-try{
-  const salvas=JSON.parse(localStorage.getItem(META_CLASSE_KEY)||"{}");
-  if(salvas&&typeof salvas==="object")for(const [nome] of classesComOutros){
-    if(Number.isFinite(salvas[nome])&&salvas[nome]>=0&&salvas[nome]<=100)metasClasse[nome]=salvas[nome];
+function normalizarMetasClasse(salvas){
+  const resultado={};
+  if(!salvas||typeof salvas!=="object")return resultado;
+  const valida=v=>Number.isFinite(v)&&v>=0&&v<=100;
+  for(const [nome] of classesComOutros){
+    if(valida(salvas[nome]))resultado[nome]=salvas[nome];
   }
-}catch{}
+  if(!Object.hasOwn(resultado,"ETFs Internacionais")&&(valida(salvas.Europa)||valida(salvas["ETFs exterior"]))){
+    const centavos=[salvas.Europa,salvas["ETFs exterior"]].filter(valida).reduce((s,v)=>s+Math.round(v*100),0);
+    if(centavos<=10000)resultado["ETFs Internacionais"]=centavos/100;
+  }
+  return resultado;
+}
+let metasClasse={};
+try{metasClasse=normalizarMetasClasse(JSON.parse(localStorage.getItem(META_CLASSE_KEY)||"{}"))}catch{}
 function calcularClassesPainel(lista,fx){
   const mapa=new Map(classesComOutros.map(([nome])=>[nome,{br:0,usd:0,n:0,sem:0}]));
   for(const a of lista.filter(a=>a.q>0)){
@@ -3749,7 +3761,7 @@ function apresentarTotal(){
   apresentarProventosPainel();
   const btc=reservasBTC(),taxa=taxaReferencia(cambioWM,falhaFX,diaBrasil());
   const equiv=btc.length&&taxa&&btc.every(a=>a.cot>0)?dinheiroWM(btc.reduce((s,a)=>s+a.q*a.cot,0)/taxa,"USD"):"";
-  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS compatíveis estão em Europa. Reservas cadastradas estão incluídas."+(equiv?" BTC equivalente a "+equiv+" (já incluído em reais).":"");
+  campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS e demais ETFs internacionais estão na mesma classe. Reservas cadastradas estão incluídas."+(equiv?" BTC equivalente a "+equiv+" (já incluído em reais).":"");
 }
 async function mercadoWM(tipo,symbol=""){
   if(tipo==="fx"){
