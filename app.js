@@ -4062,6 +4062,33 @@ campoWM("refEstExcluir").onclick=()=>{
 };
 desenharReferencia();preencherRefTri();
 
+// Importação privada por fragmento: nada do histórico é enviado ao servidor.
+function importarEstimativasLink(){
+  const prefixo="#historico-estimado=";
+  if(!location.hash.startsWith(prefixo))return;
+  const fragmento=location.hash.slice(prefixo.length);
+  try{
+    if(fragmento.length>15000)throw Error("Link de histórico muito longo.");
+    const linhas=decodeURIComponent(fragmento).replace(/\|/g,"\n");
+    const novos=lerHistoricoReferencias(linhas),h=lerHistoricoReferencias(referencia),ano=Number(diaBrasil().slice(0,4));
+    if(!novos.estimado.size||novos.calendario.size||novos.relatorio.size||[...novos.estimado.keys()].some(y=>y>=ano))throw Error("Link de estimativas inválido.");
+    if(!ativos.length)throw Error("Abra este link no navegador onde sua carteira já está cadastrada.");
+    const alterados=[...novos.estimado].filter(([y,r])=>h.estimado.get(y)?.linha!==r.linha);
+    if(alterados.length){
+      const substituir=alterados.filter(([y])=>h.estimado.has(y)).map(([y])=>y);
+      if(!confirm("Importar "+alterados.length+" ano(s) de estimativas para o gráfico desta carteira? "+(substituir.length?"Substitui somente as estimativas de "+substituir.join(", ")+". ":"")+"Não altera créditos, calendário ou IR.")){navegarPainel("dashboard");return}
+      for(const [y,r] of alterados)h.estimado.set(y,r);
+      gravarHistorico(h);
+    }
+    campoWM("painelFonteProventos").value="bastter";fontePeriodoPainel="";apresentarProventosPainel();
+    navegarPainel("dashboard");mostrarToast("Histórico aproximado disponível no gráfico.");
+  }catch(e){
+    navegarPainel("dashboard");alert(e.message);
+  }
+}
+window.addEventListener("hashchange",importarEstimativasLink);
+importarEstimativasLink();
+
 function mostrarEventosFonte(ano){
   const linhas=[];
   for(const a of ativos){
