@@ -17,6 +17,82 @@ function resumoPeriodo(lista,inicio,fim,moeda) {
   }
   return {entradas,saidas,creditos,recebimentos,custo,pendentes};
 }
+// Consolidação mensal exclusivamente das compras/vendas já consideradas no relatório.
+// A conversão é de referência, nunca uma substituição do custo fiscal.
+function movimentosConsolidadosTri(lista,inicio,fim){
+  const linhas=[];
+  for(const a of lista){
+    if(a.pendenciaSaldo||!["BRL","USD"].includes(a.m))continue;
+    for(const m of a.movimentacoes||[]){
+      if(!m.data||m.data<inicio||m.data>fim||m.observacao?.startsWith("Posição inicial migrada")||!["compra","venda"].includes(m.tipo))continue;
+      const valor=m.q*m.preco;
+      if(Number.isFinite(valor))linhas.push({data:m.data,moeda:a.m,tipo:m.tipo,valor});
+    }
+  }
+  return linhas;
+}
+function taxaHistoricaTri(data,taxas){
+  if(!taxas)return null;
+  for(let i=0;i<=7;i++){
+    const d=new Date(data+"T00:00:00Z");
+    d.setUTCDate(d.getUTCDate()-i);
+    if(!Number.isFinite(+d))return null;
+    const valor=taxas.get(d.toISOString().slice(0,10));
+    if(Number.isFinite(valor)&&valor>0)return valor;
+  }
+  return null;
+}
+function consolidarMovimentosTri(linhas,taxas){
+  const r={compra:{br:0,usd:0,convertido:0,pendentes:0},venda:{br:0,usd:0,convertido:0,pendentes:0}};
+  for(const m of linhas){
+    const g=r[m.tipo];
+    if(m.moeda==="BRL"){g.br+=m.valor;g.convertido+=m.valor}
+    else{
+      g.usd+=m.valor;
+      if(m.valor===0)continue;
+      const fx=taxaHistoricaTri(m.data,taxas);
+      if(fx===null)g.pendentes++;
+      else g.convertido+=m.valor*fx;
+    }
+  }
+  for(const g of Object.values(r))if(g.pendentes)g.convertido=null;
+  return r;
+}
+const cacheCambioTri=new Map();
+function buscarCambioTri(inicio,fim){
+  const chave=inicio+"|"+fim;
+  if(cacheCambioTri.has(chave))return cacheCambioTri.get(chave);
+  const d=new Date(inicio+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-7);
+  const de=d.toISOString().slice(0,10);
+  const url="https://api.frankfurter.dev/v2/rates?"+new URLSearchParams({base:"USD",quotes:"BRL",from:de,to:fim});
+  const pedido=(async()=>{
+    const resposta=await fetch(url,{signal:AbortSignal.timeout(10000)});
+    if(!resposta.ok)throw Error("Câmbio indisponível");
+    const dados=await resposta.json();
+    if(!Array.isArray(dados))throw Error("Câmbio inválido");
+    const taxas=new Map(dados.filter(p=>p.base==="USD"&&p.quote==="BRL"&&/^\d{4}-\d{2}-\d{2}$/.test(p.date)&&p.date>=de&&p.date<=fim&&Number.isFinite(p.rate)&&p.rate>0).map(p=>[p.date,p.rate]));
+    if(!taxas.size)throw Error("Sem câmbio");
+    return taxas;
+  })().catch(()=>{cacheCambioTri.delete(chave);return null});
+  cacheCambioTri.set(chave,pedido);
+  return pedido;
+}
+function apresentarConsolidadoTri(destino,lista,inicio,fim){
+  const linhas=movimentosConsolidadosTri(lista,inicio,fim);
+  const temUSD=linhas.some(m=>m.moeda==="USD"&&m.valor!==0);
+  const meses=[];
+  for(let m=Number(inicio.slice(5,7));m<=Number(fim.slice(5,7));m++)meses.push(inicio.slice(0,4)+"-"+String(m).padStart(2,"0"));
+  function desenhar(taxas,carregando){
+    if(!destino.isConnected)return;
+    const formatar=g=>`<strong>${g.convertido===null?(carregando?"Consultando câmbio…":"Total indisponível"):(g.usd!==0?"≈ ":"")+formatarMoeda(g.convertido,"BRL")}</strong><br><small>Originais: ${formatarMoeda(g.br,"BRL")} · ${formatarMoeda(g.usd,"USD")}</small>`;
+    const linha=(rotulo,r,total=false)=>`<tr><td>${total?"<strong>"+rotulo+"</strong>":rotulo}</td><td>${formatar(r.compra)}</td><td>${formatar(r.venda)}</td></tr>`;
+    const r=consolidarMovimentosTri(linhas,taxas);
+    destino.innerHTML=`<div class="triTabela"><table><thead><tr><th>Período</th><th>Compras · equivalente em R$</th><th>Vendas · equivalente em R$</th></tr></thead><tbody>${meses.map(m=>linha(m.slice(5)+"/"+m.slice(0,4),consolidarMovimentosTri(linhas.filter(x=>x.data.startsWith(m)),taxas))).join("")}${linha("Total do trimestre",r,true)}</tbody></table></div>
+      <p>Valores originais por moeda dos lançamentos. ≈ Conversão pela taxa histórica de referência (Frankfurter), na data da movimentação ou na última disponível nos 7 dias anteriores; não é o câmbio contratado nem cálculo fiscal.${temUSD&&!carregando&&(r.compra.pendentes||r.venda.pendentes)?" Câmbio histórico incompleto: o total correspondente fica indisponível para não somar moedas incorretamente.":""}</p>`;
+  }
+  desenhar(null,temUSD);
+  if(temUSD)buscarCambioTri(inicio,fim).then(taxas=>desenhar(taxas,false));
+}
 function mostrarRelatorio(lista,hoje) {
   const el=id=>document.getElementById(id);
   const anos=lista.flatMap(a=>a.movimentacoes.map(m=>Number(m.data.slice(0,4)))).filter(y=>y>=1900);
@@ -62,8 +138,11 @@ function mostrarRelatorio(lista,hoje) {
     const mensal=[...new Map(cotados.map(p=>[p.data.slice(0,7),p])).values()].slice(-12);
     const topo=Math.max(1,...mensal.map(p=>p.valor));
     el("corpoTri").innerHTML=`
-      <h2>Planner · ${t}º trimestre de ${ano} · ${moeda}</h2>
+      <h2>Planner · ${t}º trimestre de ${ano}</h2>
       <p>${formatarData(inicio)} a ${formatarData(fim)} · Conferência de movimentações</p>
+      <h3>Compras e vendas · consolidado mensal</h3>
+      <div id="consolidadoTri"></div>
+      <h3>Detalhamento por moeda · ${moeda}</h3>
       <div class="triCards"><div>Compras<strong>${fmt(r.entradas)}</strong></div><div>Vendas<strong>${fmt(r.saidas)}</strong></div><div>Proventos confirmados<strong>${r.recebimentos?fmt(r.creditos):"Sem registro"}</strong></div></div>
       <div class="triTabela"><table><thead><tr><th>Mês</th><th>Compras</th><th>Vendas</th><th>Créditos</th></tr></thead><tbody>${meses.join("")}</tbody></table></div>
       <h3>Valor de mercado · últimas observações mensais</h3>
@@ -75,6 +154,7 @@ function mostrarRelatorio(lista,hoje) {
       <h3>Carteira atual · ${formatarData(hoje)} · ${incompleto?"parcial":""} ${fmt(soma)}</h3>
       <p>${incompleto} posição(ões) sem preço ou com preço anterior. Esta distribuição usa as cotações disponíveis hoje e não representa o fechamento do trimestre.</p>
       <div class="triCards">${[...grupos].map(([c,v])=>`<div>${escaparHtml(c)}<strong>${fmt(v)}</strong>${soma?formatarPercentual(100*v/soma):"—"}</div>`).join("")}</div>`;
+    apresentarConsolidadoTri(el("consolidadoTri"),lista,inicio,fim);
     el("revisaoTri").textContent=lista.filter(a=>a.revisao).map(a=>a.t+" · "+a.revisao).join("\n");
   }
   sel.onchange=el("moedaTri").onchange=desenhar;
