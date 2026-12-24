@@ -1151,7 +1151,7 @@ function renderizarAlocacao(divisao) {
   alocacaoConteudo.innerHTML=["BRL","USD"].map(m=>{
     const real=m==="BRL",total=grupos.reduce((s,g)=>s+g[real?"br":"usd"],0);
     const dados=grupos.filter(g=>g[real?"br":"usd"]>0).map(g=>({...g,valor:g[real?"br":"usd"]}));
-    const titulo=real?"Carteira em reais":divisao.temBTC?"Dólares e Bitcoin":"Carteira em dólares";
+    const titulo=real?"Carteira em reais":"Carteira em dólares";
     const subtitulo=real?"Foco em renda e dividendos":divisao.pendente?"Subtotal em USD · Bitcoin aguarda câmbio":"Foco em crescimento patrimonial";
     return `<article class="painel-moeda"><h4>${titulo}</h4><small>${subtitulo}</small><div class="painel-moeda-conteudo">${roscaPainel(dados,total,m)}<div class="painel-moeda-legenda">${dados.map(g=>`<div><span><i style="background:${g.cor}"></i>${escaparHtml(g.nome)}</span><b>${formatarPercentual(g.valor/total*100)}</b></div>`).join("")||"<small>Sem valor de mercado registrado.</small>"}</div></div></article>`;
   }).join("");
@@ -3584,11 +3584,11 @@ function dividirMoedasPainel(lista,fx){
 }
 function valorClassePainel(g,fx){
   if(g.sem===g.n&&g.n)return "Sem cotação";
-  if(g.nome!=="Bitcoin")return dinheiroWM(g.valor);
+  const real=dinheiroWM(g.valor);
+  if(!["Stocks","ETFs Internacionais","Bitcoin","REITs"].includes(g.nome))return real;
   const taxa=Number.isFinite(fx)&&fx>0?fx:null;
-  if(!taxa&&g.br>0)return dinheiroWM(g.br)+(g.usd>0?" + "+dinheiroWM(g.usd,"USD"):"")+" · câmbio pendente";
-  const usd=g.usd+(taxa?g.br/taxa:0);
-  return dinheiroWM(usd,"USD")+(g.valor!==null?" · "+dinheiroWM(g.valor):"");
+  const usd=taxa?g.usd+g.br/taxa:g.br>0?null:g.usd;
+  return real+" ("+(usd===null?"USD · câmbio pendente":dinheiroWM(usd,"USD"))+")";
 }
 function navegarPainel(view){
   abrirView(view);history.replaceState(null,"","#"+view);
@@ -3770,7 +3770,7 @@ function apresentarTotal(){
   campoWM("rotuloTotal").textContent=parcial?"Patrimônio parcial em reais":"Patrimônio total de mercado";
   campoWM("totalGlobal").textContent=dinheiroWM(r.total);
   const divisao=dividirMoedasPainel(ativos,fx);
-  campoWM("rotuloCarteiraUSD").textContent=divisao.temBTC?"Dólares e Bitcoin":"Carteira em dólares";
+  campoWM("rotuloCarteiraUSD").textContent="Carteira em dólares";
   campoWM("valorBR").textContent=dinheiroWM(divisao.br);
   campoWM("valorUS").textContent=dinheiroWM(divisao.usd,"USD");
   campoWM("valorConvertido").textContent=divisao.pendente?"Subtotal USD · BTC aguarda câmbio":fx?dinheiroWM(divisao.usd*fx):"Aguardando câmbio";
