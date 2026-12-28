@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Cervi Wealth Management · Planejamento Financeiro e Patrimonial · v1.9.37</title>
+  <title>Cervi Wealth Management · Planejamento Financeiro e Patrimonial · v1.9.38</title>
   <link rel="stylesheet" href="style.css?v=1.9.36">
 <link rel="stylesheet" href="ir.css?v=1.9.36">
 </head>
@@ -28,7 +28,7 @@
 
       <div class="sidebar-footer">
         <small>Cervi Wealth Management</small>
-        <span>Versão 1.9.37 · Patrimônio e proventos</span>
+        <span>Versão 1.9.38 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -319,19 +319,25 @@
             <div class="panel-header">
               <div>
                 <h3>Projeção de dividendos</h3>
-                <small>Estimativa mensal com reinvestimento dos rendimentos</small>
+                <small>Renda mensal estimada com aportes e reinvestimento</small>
               </div>
               <select id="periodoProjecao" class="compact-select" aria-label="Período da projeção">
                 <option value="6">6 meses</option>
-                <option value="12" selected>12 meses</option>
-                <option value="24">24 meses</option>
+                <option value="12" selected>1 ano (12 meses)</option>
+                <option value="24">2 anos (24 meses)</option>
+                <option value="36">3 anos (36 meses)</option>
+                <option value="48">4 anos (48 meses)</option>
+                <option value="60">5 anos (60 meses)</option>
+                <option value="72">6 anos (72 meses)</option>
+                <option value="84">7 anos (84 meses)</option>
+                <option value="96">8 anos (96 meses)</option>
+                <option value="108">9 anos (108 meses)</option>
+                <option value="120">10 anos (120 meses)</option>
               </select>
             </div>
 
             <div class="projection-chart" id="graficoProjecao"></div>
-            <p class="calculation-note">
-              Projeção em reais com renda e patrimônio consolidados, câmbio e rendimento médio constantes. Base: histórico de 12 meses ou DY manual. Não representa garantia de pagamento.
-            </p>
+            <p class="calculation-note" id="notaCenarioRenda"></p>
           </article>
 
           <article class="panel goal-panel">
@@ -351,6 +357,14 @@
                 <span>Aporte mensal para simulação</span>
                 <input id="aporteMensal" type="number" min="0" step="100" placeholder="1000">
               </label>
+              <label>
+                <span>Retorno total anual (%) · inclui proventos</span>
+                <input id="retornoAnualSim" type="number" min="-50" max="100" step="0.01" value="12">
+              </label>
+              <label>
+                <span>DY anual futuro (%) · opcional</span>
+                <input id="dyFuturoSim" type="number" min="0" max="30" step="0.01" placeholder="Usar DY atual">
+              </label>
             </div>
 
             <div class="goal-values">
@@ -368,6 +382,13 @@
               <span id="barraMeta"></span>
             </div>
             <strong class="goal-percent" id="percentualMeta">0,00% da meta atingida</strong>
+            <div class="goal-values">
+              <div><span>Patrimônio base da simulação</span><strong id="patrimonioBaseSim">—</strong></div>
+              <div><span>DY consolidado atual</span><strong id="dyAtualSim">—</strong></div>
+              <div><span id="rendaHorizonteRotulo">Renda no fim do período</span><strong id="rendaHorizonteSim">—</strong></div>
+              <div><span>Patrimônio no fim do período</span><strong id="patrimonioHorizonteSim">—</strong></div>
+            </div>
+            <p class="calculation-note" id="prazoMetaSim" role="status"></p>
           </article>
         </section>
 
@@ -376,7 +397,7 @@
             <div class="panel-header">
               <div>
                 <h3>Simulador de reinvestimento</h3>
-                <small>Comparação da renda mensal com e sem reinvestir</small>
+                <small>Renda mensal ao fim de cada ano · com e sem reinvestir</small>
               </div>
             </div>
 
@@ -944,6 +965,6 @@
   <script src="relatorio.js?v=1.9.36"></script>
   <script src="bastter-ir.js?v=1.9.36"></script>
   <script src="referencia.js?v=1.9.36"></script>
-  <script src="app.js?v=1.9.36"></script>
+  <script src="app.js?v=1.9.38"></script>
 </body>
 </html>
