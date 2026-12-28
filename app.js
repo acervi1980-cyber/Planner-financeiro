@@ -1572,18 +1572,22 @@ function carregarConfiguracoesRenda() {
     const dados = JSON.parse(localStorage.getItem(PASSIVE_SETTINGS_KEY) || "{}");
     return {
       metaMensal: numeroSeguro(dados.metaMensal, 10000),
-      aporteMensal: numeroSeguro(dados.aporteMensal, 1000)
+      aporteMensal: Math.max(0, numeroSeguro(dados.aporteMensal, 1000)),
+      retornoAnual: Math.max(-50, Math.min(100, numeroSeguro(dados.retornoAnual ?? 12, 12))),
+      dyFuturo: dados.dyFuturo == null || dados.dyFuturo === "" ? null : Math.max(0, Math.min(30, numeroSeguro(dados.dyFuturo)))
     };
   } catch (erro) {
     console.error("Não foi possível carregar as configurações de renda:", erro);
-    return { metaMensal: 10000, aporteMensal: 1000 };
+    return { metaMensal: 10000, aporteMensal: 1000, retornoAnual: 12, dyFuturo: null };
   }
 }
 
 function salvarConfiguracoesRenda() {
   passiveSettings = {
-    metaMensal: numeroSeguro(metaRendaMensal.value),
-    aporteMensal: numeroSeguro(aporteMensal.value)
+    metaMensal: Math.max(0, numeroSeguro(metaRendaMensal.value)),
+    aporteMensal: Math.max(0, numeroSeguro(aporteMensal.value)),
+    retornoAnual: lerTaxaSimulacao("retornoAnualSim", passiveSettings.retornoAnual ?? 12, -50, 100),
+    dyFuturo: lerTaxaSimulacao("dyFuturoSim", null, 0, 30)
   };
   localStorage.setItem(PASSIVE_SETTINGS_KEY, JSON.stringify(passiveSettings));
   atualizarRendaPassiva();
@@ -1720,7 +1724,11 @@ function atualizarRendaPassiva() {
   renderizarIndicadoresRendaBrasil(ativos);
 
   metaRendaMensal.value = passiveSettings.metaMensal || "";
-  aporteMensal.value = passiveSettings.aporteMensal || "";
+  aporteMensal.value = passiveSettings.aporteMensal ?? "";
+  const campoRetorno = document.getElementById("retornoAnualSim");
+  const campoDY = document.getElementById("dyFuturoSim");
+  if (campoRetorno) campoRetorno.value = passiveSettings.retornoAnual ?? 12;
+  if (campoDY) campoDY.value = passiveSettings.dyFuturo ?? "";
   metaMensalResumo.textContent = formatarMoeda(passiveSettings.metaMensal, "BRL");
 
   const meta = passiveSettings.metaMensal;
@@ -1749,8 +1757,7 @@ function atualizarRendaPassiva() {
   else if(temUSD) rendaHeroTexto.textContent+=" Câmbio: US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" ("+formatarData(cambioWM.data)+").";
   if(temUSD&&temCambio&&(antigo||falhaFX)) rendaHeroTexto.textContent+=" Câmbio salvo; confira a atualização.";
 
-  renderizarGraficoProjecao(consolidado);
-  renderizarSimulacaoReinvestimento(consolidado);
+  atualizarCenarioRenda(consolidado);
   renderizarTabelaRendaAtivos();
   renderizarDividendosReais();
 }
@@ -1762,84 +1769,93 @@ function adicionarMes(data, quantidadeMeses) {
     .replace(" de ", "/");
 }
 
-function projetarRendaMensal(grupo, meses, aporte = 0, reinvestir = true) {
-  let patrimonio = grupo.mercado;
-  const taxaMensal = grupo.taxaMensal;
-  const valores = [];
-
-  for (let indice = 0; indice < meses; indice += 1) {
-    const renda = patrimonio * taxaMensal;
-    valores.push(renda);
-
-    if (reinvestir) {
-      patrimonio += renda + aporte;
-    } else {
-      patrimonio += aporte;
-    }
-  }
-
-  return valores;
+// Retorno total inclui os dividendos; não somar o DY novamente ao crescimento.
+function lerTaxaSimulacao(id, padrao, minimo, maximo) {
+  const campo = document.getElementById(id);
+  if (!campo) return padrao;
+  if (campo.value.trim() === "") return padrao;
+  const n = Number(campo.value);
+  return Number.isFinite(n) ? Math.max(minimo, Math.min(maximo, n)) : padrao;
 }
-
-function renderizarGraficoProjecao(grupo) {
-  const meses = Number(periodoProjecao.value || 12);
-  const valores = projetarRendaMensal(
-    grupo,
-    meses,
-    passiveSettings.aporteMensal,
-    true
-  );
-  const maiorValor = Math.max(...valores, 1);
+function premissasRenda(grupo, config = passiveSettings) {
+  const retornoAnual = Math.max(-50, Math.min(100, numeroSeguro(config.retornoAnual ?? 12, 12)));
+  const dyAtual = Math.max(0, grupo.taxaMensal * 1200);
+  const dyAnual = config.dyFuturo == null ? dyAtual : Math.max(0, Math.min(30, numeroSeguro(config.dyFuturo)));
+  const taxaTotal = Math.pow(1 + retornoAnual / 100, 1 / 12) - 1;
+  const taxaRenda = dyAnual / 1200;
+  return { retornoAnual, dyAtual, dyAnual, taxaTotal, taxaRenda };
+}
+function projetarSerieRenda(grupo, meses, aporte = 0, reinvestir = true, config = passiveSettings) {
+  const {taxaTotal, taxaRenda} = premissasRenda(grupo, config);
+  let patrimonio = Math.max(0, numeroSeguro(grupo.mercado));
+  const taxa = reinvestir ? taxaTotal : taxaTotal - taxaRenda;
+  const serie = [{mes:0, patrimonio, renda: patrimonio * taxaRenda}];
+  for (let mes = 1; mes <= meses; mes++) {
+    // Aporte ao final do mês; renda projetada sobre o saldo após o aporte.
+    patrimonio = Math.max(0, patrimonio * (1 + taxa) + Math.max(0, numeroSeguro(aporte)));
+    serie.push({mes, patrimonio, renda: patrimonio * taxaRenda});
+  }
+  return serie;
+}
+function periodoRendaSelecionado() {
+  return Math.max(1, Math.min(120, Math.round(numeroSeguro(periodoProjecao.value || 12, 12))));
+}
+function rotuloPeriodoRenda(meses) {
+  if (meses === 0) return "Hoje";
+  const anos = Math.floor(meses / 12), resto = meses % 12;
+  return [anos ? anos + (anos === 1 ? " ano" : " anos") : "", resto ? resto + (resto === 1 ? " mês" : " meses") : ""].filter(Boolean).join(" e ");
+}
+function atualizarCenarioRenda(grupo, config = passiveSettings) {
+  const meses = periodoRendaSelecionado();
+  const serie = projetarSerieRenda(grupo, 120, config.aporteMensal, true, config);
+  const sem = projetarSerieRenda(grupo, 120, config.aporteMensal, false, config);
+  const p = premissasRenda(grupo, config);
+  renderizarGraficoProjecao(serie, meses);
+  renderizarSimulacaoReinvestimento(grupo, serie, sem);
+  const set = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent=txt; };
+  set("patrimonioBaseSim", formatarMoeda(grupo.mercado, "BRL"));
+  set("dyAtualSim", formatarPercentual(p.dyAtual));
+  set("rendaHorizonteRotulo", "Renda após " + rotuloPeriodoRenda(meses));
+  set("rendaHorizonteSim", formatarMoeda(serie[meses].renda, "BRL"));
+  set("patrimonioHorizonteSim", formatarMoeda(serie[meses].patrimonio, "BRL"));
+  const meta = Math.max(0, numeroSeguro(config.metaMensal));
+  const atingiu = meta > 0 ? serie.slice(1).find(x=>x.renda>=meta) : null;
+  set("prazoMetaSim", !meta ? "Defina uma meta mensal." :
+    grupo.mensal >= meta ? "A renda estimada atual já alcança a meta." :
+    atingiu ? "Meta no cenário: " + rotuloPeriodoRenda(atingiu.mes) + " (" + atingiu.mes + " meses)." :
+    "Meta não alcançada no cenário em 10 anos.");
+  set("notaCenarioRenda", "Cenário nominal: retorno total de " + formatarPercentual(p.retornoAnual) +
+    " ao ano (inclui proventos); DY futuro de " + formatarPercentual(p.dyAnual) +
+    " ao ano, " + (config.dyFuturo == null ? "igual ao DY consolidado atual" : "informado manualmente") +
+    ". Aportes no fim do mês, câmbio constante; sem inflação, impostos ou taxas. Base consolidada disponível; cotações ou proventos ausentes podem tornar a projeção parcial. Não é garantia de rendimento.");
+}
+function renderizarGraficoProjecao(serie, meses) {
+  // Até um ano, exibir mês a mês. Em horizontes maiores, mostrar os pontos anuais.
+  const pontos = serie.slice(1, meses + 1).filter(x => meses <= 12 || x.mes % 12 === 0 || x.mes === meses);
+  const maiorValor = Math.max(...pontos.map(x=>x.renda), 1);
   const hoje = new Date();
-
-  graficoProjecao.innerHTML = valores.map((valor, indice) => {
+  graficoProjecao.innerHTML = pontos.map(({renda:valor,mes}) => {
     const altura = Math.max((valor / maiorValor) * 100, valor > 0 ? 3 : 0);
+    const rotulo = meses <= 12 ? adicionarMes(hoje, mes) : rotuloPeriodoRenda(mes);
     return `
-      <div class="projection-column">
+      <div class="projection-column" style="min-width:84px">
         <span class="projection-value">${formatarMoeda(valor, "BRL")}</span>
-        <div class="projection-bar-wrap">
-          <span class="projection-bar" style="height:${altura}%"></span>
-        </div>
-        <span class="projection-month">${adicionarMes(hoje, indice + 1)}</span>
-      </div>
-    `;
+        <div class="projection-bar-wrap"><span class="projection-bar" style="height:${altura}%"></span></div>
+        <span class="projection-month">${rotulo}</span>
+      </div>`;
   }).join("");
 }
-
-function simularPeriodo(grupo, meses, aporte, reinvestir) {
-  let patrimonio = grupo.mercado;
-  const taxaMensal = grupo.taxaMensal;
-  let rendaMensal = patrimonio * taxaMensal;
-
-  for (let indice = 0; indice < meses; indice += 1) {
-    rendaMensal = patrimonio * taxaMensal;
-    patrimonio += aporte + (reinvestir ? rendaMensal : 0);
-  }
-
-  return patrimonio * taxaMensal;
-}
-
-function renderizarSimulacaoReinvestimento(grupo) {
-  const periodos = [0, 12, 24, 36];
-  const aporte = passiveSettings.aporteMensal;
-
-  tabelaReinvestimento.innerHTML = periodos.map((meses) => {
-    const semReinvestir = meses === 0
-      ? grupo.mensal
-      : simularPeriodo(grupo, meses, aporte, false);
-    const comReinvestimento = meses === 0
-      ? grupo.mensal
-      : simularPeriodo(grupo, meses, aporte, true);
+function renderizarSimulacaoReinvestimento(grupo, com, sem) {
+  const periodos = [0, ...Array.from({length:10},(_,i)=>(i+1)*12)];
+  tabelaReinvestimento.innerHTML = periodos.map(meses => {
+    const semReinvestir = meses === 0 ? grupo.mensal : sem[meses].renda;
+    const comReinvestimento = meses === 0 ? grupo.mensal : com[meses].renda;
     const diferenca = Math.max(comReinvestimento - semReinvestir, 0);
-
-    return `
-      <tr>
-        <td><strong>${meses === 0 ? "Hoje" : `${meses} meses`}</strong></td>
+    return `<tr><td><strong>${rotuloPeriodoRenda(meses)}</strong></td>
         <td>${formatarMoeda(semReinvestir, "BRL")}</td>
         <td>${formatarMoeda(comReinvestimento, "BRL")}</td>
         <td class="${diferenca > 0 ? "positive" : "neutral"}">${formatarMoeda(diferenca, "BRL")}</td>
-      </tr>
-    `;
+      </tr>`;
   }).join("");
 }
 
@@ -3158,6 +3174,21 @@ document.querySelectorAll('.menu a[aria-disabled="true"]').forEach((link) => {
 
 metaRendaMensal.addEventListener("change", salvarConfiguracoesRenda);
 aporteMensal.addEventListener("change", salvarConfiguracoesRenda);
+for (const id of ["retornoAnualSim", "dyFuturoSim"]) {
+  document.getElementById(id)?.addEventListener("change", salvarConfiguracoesRenda);
+}
+for (const id of ["aporteMensal", "retornoAnualSim", "dyFuturoSim", "metaRendaMensal"]) {
+  document.getElementById(id)?.addEventListener("input", () => {
+    const campo = document.getElementById(id);
+    if (!campo.validity.valid) return;
+    const config = { ...passiveSettings,
+      aporteMensal: Math.max(0, numeroSeguro(aporteMensal.value)),
+      metaMensal: Math.max(0, numeroSeguro(metaRendaMensal.value)),
+      retornoAnual: lerTaxaSimulacao("retornoAnualSim", passiveSettings.retornoAnual ?? 12, -50, 100),
+      dyFuturo: lerTaxaSimulacao("dyFuturoSim", null, 0, 30) };
+    atualizarCenarioRenda(consolidarRendaPassiva(obterDadosRendaPassiva(), cambioWM?.valor), config);
+  });
+}
 periodoProjecao.addEventListener("change", atualizarRendaPassiva);
 
 btnTema.addEventListener("click", () => {
