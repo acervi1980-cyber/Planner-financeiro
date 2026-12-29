@@ -46,11 +46,11 @@ function paginaCliente(d){
     return lista.map(p=>`<div class="linha"><span>${data(p.data)}</span><div><i style="width:${100*p.valor/max}%"></i></div><b>${fmt(p.valor,m)}</b></div>`).join("")};
   const fim=d.global.at(-1);
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Planner · ${d.tri}T${d.ano} · Patrimônio e proventos</title>
+  <title>Cervi Capital · ${d.tri}T${d.ano} · Patrimônio e proventos</title>
   <style>
   @page{size:A4;margin:14mm}*{box-sizing:border-box;print-color-adjust:exact}
   body{max-width:850px;margin:auto;padding:22px;color:#153c37;font:14px/1.45 system-ui;font-variant-numeric:tabular-nums}
-  header{border-bottom:3px solid #159477;padding:0 0 12px;font-weight:bold;letter-spacing:2px}
+  header{border-bottom:3px solid #c49c53;padding:0 0 12px;font-weight:bold;letter-spacing:2px}
   button{float:right;background:#12624f;color:white;border:none;padding:9px 14px;border-radius:8px}
   h1{font-size:25px;margin:18px 0 0}h2{font-size:17px;margin:22px 0 8px}p,small{color:#466660}
   .valor{background:#e4f5ef;border-radius:12px;padding:14px;margin:14px 0}strong{display:block;font-size:24px}
@@ -63,7 +63,7 @@ function paginaCliente(d){
   @media print{button{display:none}body{padding:0;font-size:10pt}article{break-before:page}table{font-size:10pt}}
   @media(max-width:500px){body{padding:12px}td,th{font-size:11px}.linha{font-size:12px}}
   </style>
-  <header><button id="salvar">Imprimir / Salvar PDF</button>PLANNER</header>
+  <header><button id="salvar">Imprimir / Salvar PDF</button>CERVI CAPITAL<br><small style="font-weight:500;letter-spacing:0">Planejamento Financeiro e Patrimonial</small></header>
   <h1>Patrimônio e proventos</h1><p>${d.tri}º trimestre de ${d.ano} · ${data(d.inicio)} a ${data(d.fim)}</p>
   ${fim&&fim.data>=d.inicio?`<div class="valor">Patrimônio consolidado em ${data(fim.data)}<strong>${fmt(fim.valor)}</strong></div>`:
     "<p>Sem observação consolidada completa neste período. Consulte as séries por moeda.</p>"}
@@ -75,7 +75,7 @@ function paginaCliente(d){
   ${["BRL","USD"].map(m=>{
     const r=d.valores[m],max=Math.max(1,...r.linhas.map(l=>l.renda||0));
     if(!r.anos.length&&!r.linhas.some(l=>l.valor||l.renda!=null))return "";
-    return `<article><header>PLANNER · ${d.tri}T${d.ano} · ${m}</header>
+    return `<article><header>CERVI CAPITAL · ${d.tri}T${d.ano} · ${m}</header>
     <h2>Créditos do trimestre em ${m==="BRL"?"reais":"dólares"}</h2>
     <div class="classes">${r.tipos.map((v,i)=>`<span>${nomes[i]}<b>${v?fmt(v,m):"—"}</b></span>`).join("")}</div>
     <h2>Histórico mensal</h2><table><thead><tr><th>Mês</th><th>Consulta</th><th>Patrimônio</th><th>Proventos</th></tr></thead><tbody>

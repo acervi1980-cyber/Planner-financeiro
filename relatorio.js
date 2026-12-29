@@ -138,7 +138,7 @@ function mostrarRelatorio(lista,hoje) {
     const mensal=[...new Map(cotados.map(p=>[p.data.slice(0,7),p])).values()].slice(-12);
     const topo=Math.max(1,...mensal.map(p=>p.valor));
     el("corpoTri").innerHTML=`
-      <h2>Planner · ${t}º trimestre de ${ano}</h2>
+      <h2>Cervi Capital · ${t}º trimestre de ${ano}</h2>
       <p>${formatarData(inicio)} a ${formatarData(fim)} · Conferência de movimentações</p>
       <h3>Compras e vendas · consolidado mensal</h3>
       <div id="consolidadoTri"></div>
