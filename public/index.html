@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<title>Cervi Wealth Management · Área do investidor</title>
+<link rel="stylesheet" href="/investidor.css?v=1.9.39">
+<script src="/investidor.js?v=1.9.39" defer></script>
+</head>
+<body>
+<header class="topbar"><img src="/cervi-logo.webp" alt="Cervi Wealth Management — Planejamento Financeiro e Patrimonial"><span>Área do investidor</span><button id="sair" hidden type="button" class="subtle">Sair</button></header>
+<main>
+<section id="auth" class="login card" hidden>
+<h1 id="auth-title">Acesse sua carteira</h1>
+<p id="auth-note">Entre com o e-mail convidado e a sua senha.</p>
+<form id="auth-form">
+<label id="email-label">E-mail<input id="email" type="email" autocomplete="username" maxlength="254" required></label>
+<label id="senha-label">Senha<input id="senha" type="password" autocomplete="current-password" required maxlength="1024"></label>
+<button id="auth-submit" type="submit">Entrar</button>
+</form>
+<button id="recuperar" type="button" class="link">Esqueci minha senha</button>
+<button id="voltar" type="button" hidden class="link">Voltar para entrar</button>
+</section>
+<p id="status" class="status" role="status" aria-live="polite">Conectando...</p>
+<section id="painel" hidden>
+<div class="heading"><div><h1>Minha carteira</h1><p id="conta"></p></div><div class="actions"><button id="atualizar" class="subtle">↻ Atualizar cotações</button><button id="nova">+ Movimentação</button></div></div>
+<div class="hero"><div><p>Patrimônio de mercado</p><strong id="total">—</strong><p id="cambio">—</p></div><div class="money"><div><span>Em reais</span><strong id="br">—</strong></div><div><span>Em dólares</span><strong id="us">—</strong></div></div></div>
+<div class="two"><section class="card"><h2>Distribuição por classe</h2><div class="alloc"><div id="donut" role="img" aria-label="Alocação dos ativos"></div><div id="legenda"></div></div><p id="parcial" class="muted"></p></section>
+<section class="card"><h2>Proventos recebidos</h2><p class="muted">Créditos líquidos registrados nas movimentações.</p><label>Ano<select id="ano"></select></label><div class="money"><div><span>Em reais</span><strong id="rendbr">—</strong></div><div><span>Em dólares</span><strong id="rendus">—</strong></div></div><div id="trimestres"></div></section></div>
+<section class="card"><div class="heading"><h2>Ativos</h2><select id="filtro" aria-label="Filtrar por classe"><option value="">Todas as classes</option></select></div><div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Classe</th><th>Quantidade</th><th>Custo médio</th><th>Cotação</th><th>Valor de mercado</th></tr></thead><tbody id="ativos"></tbody></table></div><p id="vazio" class="muted">Nenhum ativo cadastrado. Comece registrando uma compra.</p></section>
+<section class="card"><div class="heading"><h2>Movimentações</h2><button class="subtle" id="exportar">Exportar meus dados</button></div><div class="table-wrap"><table><thead><tr><th>Data</th><th>Ativo</th><th>Tipo</th><th>Quantidade</th><th>Valor</th><th></th></tr></thead><tbody id="movimentos"></tbody></table></div><p class="muted">As compras e vendas usam o preço por unidade; proventos usam o valor total recebido na moeda do ativo.</p></section>
+</section>
+</main>
+<dialog id="modal">
+<form id="mov-form">
+<div class="heading"><h2>Nova movimentação</h2><button class="link" type="button" id="fechar">Fechar</button></div>
+<label>Tipo<select id="tipo"><option value="compra">Compra / posição inicial</option><option value="venda">Venda</option><option value="provento">Provento recebido</option></select></label>
+<label>Classe<select id="classe"></select></label>
+<label>Ticker<input id="ticker" maxlength="16" required pattern="[A-Za-z0-9][A-Za-z0-9.\-]{0,15}" placeholder="Ex.: PETR4 ou AAPL"></label>
+<label>Data<input type="date" id="data" required></label>
+<label id="qtd-label">Quantidade<input id="qtd" type="number" step="any" min="0.000000000001" required></label>
+<label id="valor-label"><span id="valor-titulo">Preço unitário</span><input id="valor" type="number" min="0.00000001" step="any" required></label>
+<p class="muted" id="moeda"></p>
+<button type="submit">Salvar movimentação</button>
+<p id="mov-status" role="status"></p>
+</form>
+</dialog>
+<footer>Cervi Wealth Management · Planejamento Financeiro e Patrimonial</footer>
+</body>
+</html>

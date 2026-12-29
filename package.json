@@ -1,0 +1,9 @@
+{
+  "name": "cervi-wealth-management",
+  "version": "1.9.39",
+  "private": true,
+  "dependencies": {
+    "@netlify/identity": "2.0.1",
+    "@netlify/blobs": "11.1.15"
+  }
+}
