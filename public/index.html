@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <title>Cervi Capital · Área do investidor</title>
-<link rel="stylesheet" href="/investidor.css?v=1.1.0">
-<script src="/investidor.js?v=1.1.0" defer></script>
+<link rel="stylesheet" href="/investidor.css?v=1.2.0">
+<script src="/investidor.js?v=1.2.0" defer></script>
 </head>
 <body>
 <header class="topbar"><img src="/cervi-logo.webp" alt="Cervi Capital — Planejamento Financeiro e Patrimonial"><span>Área do investidor</span><nav id="nav" hidden aria-label="Menu"><button data-page="dashboard" class="active">Dashboard</button><button data-page="carteira">Carteira</button><button data-page="dividendos">Dividendos</button><button data-page="movimentacoes">Movimentações</button></nav><span class="side-spacer"></span><button id="tema" type="button" class="subtle" hidden>Modo claro</button><button id="sair" hidden type="button" class="subtle">Sair</button></header>
@@ -26,7 +26,7 @@
 </section>
 <p id="status" class="status" role="status" aria-live="polite">Conectando...</p>
 <section id="painel" hidden>
-<div class="heading"><div><h1 id="page-title">Dashboard</h1><p id="conta"></p></div><div class="actions"><button id="atualizar" class="subtle">↻ Atualizar cotações</button><button id="nova">+ Adicionar ativo</button></div></div>
+<div class="heading"><div><h1 id="page-title">Dashboard</h1><p id="conta"></p></div><div class="actions"><button id="atualizar" class="subtle">↻ Atualizar cotações</button><button id="importar" class="subtle">Importar posições</button><button id="nova">+ Adicionar ativo</button></div></div>
 <div id="dashboard-view"><div class="hero"><div><p>Patrimônio de mercado</p><strong id="total">—</strong><p id="cambio">—</p></div><div class="money"><div><span>Em reais</span><strong id="br">—</strong></div><div><span>Em dólares</span><strong id="us">—</strong></div></div></div>
 <section class="card"><div class="heading"><div><h2>Distribuição por classe</h2><p class="muted">Patrimônio atual e percentual desejado</p></div><button id="metas" class="subtle">Definir metas</button></div><div class="alloc"><div id="donut" class="donut" role="img" aria-label="Alocação dos ativos"><div><strong id="donut-total">—</strong><small>Valor de mercado</small></div></div><div id="legenda"></div></div><div id="alloc-bar" aria-hidden="true"></div><p id="parcial" class="muted"></p><div class="two currency-panels"><div class="currency-card"><h3>Carteira em reais</h3><p class="muted">Foco em renda e dividendos</p><div class="alloc"><div id="donut-br" class="donut mini"><div><strong id="donut-br-total">—</strong></div></div><div id="legenda-br" class="split-legend"></div></div></div><div class="currency-card"><h3>Carteira em dólares</h3><p class="muted">Foco em crescimento patrimonial</p><div class="alloc"><div id="donut-us" class="donut mini"><div><strong id="donut-us-total">—</strong></div></div><div id="legenda-us" class="split-legend"></div></div></div></div></section></div>
 <section id="income-view" class="card"><div class="heading"><div><h2>Proventos recebidos</h2><p class="muted">Créditos líquidos registrados nas movimentações.</p></div><label>Ano<select id="ano"></select></label></div><div class="money"><div><span>Em reais</span><strong id="rendbr">—</strong></div><div><span>Em dólares</span><strong id="rendus">—</strong></div></div><div id="trimestres"></div></section>
@@ -47,6 +47,14 @@
 <p id="mov-status" role="status"></p>
 </form>
 </dialog>
-<dialog id="metas-modal"><form id="metas-form"><div class="heading"><h2>Metas de alocação</h2><button id="metas-fechar" class="link" type="button">Fechar</button></div><p class="muted">Escolha seus percentuais desejados. A soma deve ser 100%.</p><div id="metas-campos"></div><p id="metas-soma" role="status"></p><div class="actions"><button id="metas-limpar" type="button" class="subtle">Limpar metas</button><button type="submit">Salvar metas</button></div></form></dialog><footer>Cervi Capital · Planejamento Financeiro e Patrimonial</footer>
+<dialog id="import-modal"><form id="import-form"><div class="heading"><h2>Importar posições iniciais</h2><button id="import-fechar" class="link" type="button">Fechar</button></div>
+<p class="muted">Use um arquivo CSV ou cole os dados: ticker;classe;quantidade;preco_medio. Não são registradas compras históricas. Ativos com movimentações existentes são preservados e ignorados.</p>
+<label>Arquivo CSV<input id="import-file" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+<label>Dados para importar<textarea id="import-text" rows="6" placeholder="PETR3;Ações Brasil;10;30,50"></textarea></label>
+<label>Data de referência da posição<input id="import-date" type="date" required></label>
+<button type="button" id="import-preview" class="subtle">Conferir posições</button>
+<p id="import-status" role="status"></p><div id="import-list" class="table-wrap"></div>
+<button id="import-confirm" type="submit" disabled>Confirmar importação</button>
+</form></dialog><dialog id="metas-modal"><form id="metas-form"><div class="heading"><h2>Metas de alocação</h2><button id="metas-fechar" class="link" type="button">Fechar</button></div><p class="muted">Escolha seus percentuais desejados. A soma deve ser 100%.</p><div id="metas-campos"></div><p id="metas-soma" role="status"></p><div class="actions"><button id="metas-limpar" type="button" class="subtle">Limpar metas</button><button type="submit">Salvar metas</button></div></form></dialog><footer>Cervi Capital · Planejamento Financeiro e Patrimonial</footer>
 </body>
 </html>

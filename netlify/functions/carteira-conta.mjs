@@ -14,7 +14,7 @@ export function validatePortfolio(data) {
   if(!data || !Array.isArray(data.movimentos) || data.movimentos.length>5000 || !Array.isArray(data.cotacoes) || data.cotacoes.length>500) throw Error("Dados inválidos");
   const seen=new Set(), saldos=new Map();
   const movimentos=data.movimentos.map(m=>{
-    if(!m || !classes.has(m.classe)||!tickerRx.test(m.ticker)||!["compra","venda","provento"].includes(m.tipo)||!validDate(m.data)||
+    if(!m || !classes.has(m.classe)||!tickerRx.test(m.ticker)||!["compra","venda","provento","saldo"].includes(m.tipo)||!validDate(m.data)||
        typeof m.id!=="string"||!/^[a-f0-9-]{36}$/.test(m.id)||seen.has(m.id)||!n(m.valor,0.00000001)||
        (m.tipo!=="provento"&&!n(m.qtd,0.000000000001))|| (m.tipo==="provento"&&m.qtd!==0)) throw Error("Movimentação inválida");
     seen.add(m.id);
@@ -22,7 +22,7 @@ export function validatePortfolio(data) {
   }).sort((a,b)=>a.data.localeCompare(b.data));
   for(const m of movimentos){
     if(m.tipo==="provento")continue;
-    const key=posKey(m), q=(saldos.get(key)||0)+(m.tipo==="compra"?m.qtd:-m.qtd);
+    const key=posKey(m), q=(saldos.get(key)||0)+(m.tipo==="compra"||m.tipo==="saldo"?m.qtd:-m.qtd);
     if(q < -1e-8)throw Error("Venda acima do saldo registrado na data.");
     saldos.set(key,Math.max(0,q));
   }
