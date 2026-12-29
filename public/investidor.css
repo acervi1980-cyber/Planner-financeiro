@@ -11,3 +11,5 @@ html,body{background:var(--bg);color:var(--text)}.card,dialog{background:var(--c
 #import-modal textarea{width:100%;box-sizing:border-box;background:var(--input);color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;resize:vertical}#import-list{max-height:45vh;overflow:auto}#import-modal{width:min(760px,94vw)}
 
 .asset-cell{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}.asset-mark{position:relative;display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:9px;background:#f4f6f3;color:#175440;border:1px solid #d8e4dc;font-size:10px;font-weight:800;overflow:hidden}.asset-mark img{width:27px;height:27px;object-fit:contain;display:block;position:absolute;opacity:0}.asset-mark img.loaded{opacity:1}.asset-mark span{letter-spacing:-.3px}
+
+.market-result{font-weight:700;white-space:nowrap}.market-result.gain{color:#087d53}.market-result.loss{color:#b82945}[data-theme="dark"] .market-result.gain{color:#6ee7ad}[data-theme="dark"] .market-result.loss{color:#fda4af}
