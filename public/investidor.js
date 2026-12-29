@@ -11,7 +11,7 @@ const cur=c=>foreign.has(c)?"USD":"BRL";
 let state=null,fx=null,mode="login",token="",busy=false,epoch=0,page="dashboard",selectedQuote=null,quoteSeq=0;
 const catalogoAtivos = [
   ["Ações Brasil","BRL",[
-    ["UNIP3","Unipar ON"],["UNIP5","Unipar PNA"],["UNIP6","Unipar PNB"],["CXSE3","Caixa Seguridade"],["CPFE3","CPFL Energia"],["WEGE3","WEG"],["VALE3","Vale"],["PETR3","Petrobras ON"],["PETR4","Petrobras PN"],
+    ["ITSA3","Itaúsa ON"],["TOTS3","TOTVS"],["SAUD3","Bradsaúde"],["LEVE3","Mahle Metal Leve"],["UNIP3","Unipar ON"],["UNIP5","Unipar PNA"],["UNIP6","Unipar PNB"],["CXSE3","Caixa Seguridade"],["CPFE3","CPFL Energia"],["WEGE3","WEG"],["VALE3","Vale"],["PETR3","Petrobras ON"],["PETR4","Petrobras PN"],
     ["ITUB3","Itaú ON"],["ITUB4","Itaú PN"],["ITSA4","Itaúsa"],["BBAS3","Banco do Brasil"],["BBDC3","Bradesco ON"],["BBDC4","Bradesco PN"],
     ["SANB11","Santander Brasil"],["TAEE11","Taesa"],["ALUP11","Alupar"],["PSSA3","Porto Seguro"],["EGIE3","Engie Brasil"],
     ["ABEV3","Ambev"],["B3SA3","B3"],["SUZB3","Suzano"],["RADL3","RD Saúde"],["FLRY3","Fleury"],["LREN3","Lojas Renner"],
@@ -25,7 +25,7 @@ const catalogoAtivos = [
   ]],
   ["ETFs Brasil","BRL",[["BOVA11","Ibovespa"],["IVVB11","S&P 500"],["SMAL11","Small Caps"],["WRLD11","Ações globais"],["SPXI11","S&P 500"],["HASH11","Criptoativos"]]],
   ["Stocks","USD",[
-    ["AAPL","Apple"],["MSFT","Microsoft"],["AMZN","Amazon"],["GOOGL","Alphabet A"],["GOOG","Alphabet C"],["META","Meta"],
+    ["ANT","Anthropic"],["LRCX","Lam Research"],["BLK","BlackRock"],["CRUS","Cirrus Logic"],["INTU","Intuit"],["MKTX","MarketAxess"],["EXPO","Exponent"],["YALA","Yalla Group"],["WST","West Pharmaceutical"],["APH","Amphenol"],["TSM","Taiwan Semiconductor"],["UNH","UnitedHealth"],["AAPL","Apple"],["MSFT","Microsoft"],["AMZN","Amazon"],["GOOGL","Alphabet A"],["GOOG","Alphabet C"],["META","Meta"],
     ["COST","Costco"],["WMT","Walmart"],["NVDA","Nvidia"],["TSLA","Tesla"],["KO","Coca-Cola"],["MCD","McDonald's"],
     ["V","Visa"],["MA","Mastercard"],["DIS","Disney"],["NFLX","Netflix"],["PYPL","PayPal"],["ADBE","Adobe"],["INTC","Intel"],
     ["AMD","AMD"],["ORCL","Oracle"],["CRM","Salesforce"],["QCOM","Qualcomm"],["FTNT","Fortinet"],["BRK.B","Berkshire Hathaway"],
@@ -81,6 +81,154 @@ function holdings(data){
  const prices=new Map(data.cotacoes.map(c=>[posKey(c),c]));
  return [...list.values()].filter(a=>a.q>1e-8).map(a=>{a.cot=prices.get(posKey(a))||a.ultimo;a.pm=a.custo/a.q;a.mercado=a.cot?a.q*a.cot.valor:0;return a});
 }
+const SIMPLE_ICON_SLUGS = {
+  ANT: "anthropic", AAPL: "apple", COST: "costco", FTNT: "fortinet", MSFT: "microsoft",
+  AMZN: "amazon", GOOGL: "google", GOOG: "google", META: "meta",
+  NVDA: "nvidia", TSLA: "tesla", KO: "cocacola", MCD: "mcdonalds",
+  DIS: "disney", WMT: "walmart", V: "visa", MA: "mastercard",
+  NFLX: "netflix", PYPL: "paypal", ADBE: "adobe", INTC: "intel",
+  AMD: "amd", ORCL: "oracle", CRM: "salesforce", QCOM: "qualcomm",
+  PETR3: "petrobras", PETR4: "petrobras"
+};
+
+const LOGO_DOMAINS = {
+  AAPL: "apple.com", ANT: "anthropic.com", LRCX: "lamresearch.com", BLK: "blackrock.com", CRUS: "cirrus.com", MKTX: "marketaxess.com", EXPO: "exponent.com", YALA: "yalla.com", WST: "westpharma.com", APH: "amphenol.com", TSM: "tsmc.com", ITSA3: "itausa.com.br", TOTS3: "totvs.com", LEVE3: "mahle.com", UNIP6: "unipar.com", UNIP3: "unipar.com", UNIP5: "unipar.com", CXSE3: "caixaseguridade.com.br", CPFE3: "cpfl.com.br", VIVT3: "telefonica.com.br", BBSE3: "bbseguridaderi.com.br", TAEE11: "taesa.com.br",
+  COST: "costco.com",
+  FTNT: "fortinet.com",
+  MSFT: "microsoft.com",
+  AMZN: "amazon.com",
+  GOOGL: "google.com",
+  GOOG: "google.com",
+  META: "meta.com",
+  NVDA: "nvidia.com",
+  TSLA: "tesla.com",
+  KO: "coca-cola.com",
+  MCD: "mcdonalds.com",
+  DIS: "thewaltdisneycompany.com",
+  VOO: "vanguard.com",
+  VTI: "vanguard.com",
+  QQQ: "invesco.com",
+  SPY: "ssga.com",
+  PETR3: "petrobras.com.br",
+  PETR4: "petrobras.com.br",
+  ITUB3: "itau.com.br",
+  ITUB4: "itau.com.br",
+  BBAS3: "bb.com.br",
+  BBDC3: "bradesco.com.br",
+  BBDC4: "bradesco.com.br",
+  VALE3: "vale.com",
+  WEGE3: "weg.net",
+  ABEV3: "ambev.com.br",
+  IVVB11: "blackrock.com",
+  BOVA11: "blackrock.com",
+  VRTA11: "btgpactual.com",
+  BTLG11: "btgpactual.com",
+  KNRI11: "kinea.com.br",
+  KNSC11: "kinea.com.br",
+  VISC11: "vinci.com.br",
+  MXRF11: "xpasset.com.br",
+  HGLG11: "patria.com",
+  ITSA4: "itausa.com.br",
+  SANB11: "santander.com.br",
+  XPML11: "xp.com.br",
+  JBSS3: "jbs.com.br",
+  ELET3: "eletrobras.com",
+  ELET6: "eletrobras.com",
+  SUZB3: "suzano.com.br",
+  RADL3: "rdsaude.com.br",
+  B3SA3: "b3.com.br",
+  CGAS5: "comgas.com.br",
+  UGPA3: "ultrapar.com.br",
+  HYPE3: "hypera.com.br",
+  ASAI3: "assai.com.br",
+  ENBR3: "enel.com.br",
+  GGBR4: "gerdau.com.br",
+  CRFB3: "carrefour.com.br",
+  SMBU3: "smartfit.com.br",
+  ENEV3: "eneva.com.br",
+  IRBR3: "irbbrasilseguradora.com.br",
+  CVCB3: "cvc.com.br",
+  CSNA3: "csn.com.br",
+  LREN3: "lrenner.com.br",
+  FLRY3: "fleury.com.br",
+  MGLU3: "magazineluiza.com.br",
+  SOMA3: "somagrupo.com.br",
+  PCAR3: "gpabr.com",
+  CMIG4: "cemig.com.br",
+  PSSA3: "portoseguro.com.br",
+  KLBN11: "klabin.com.br",
+  VAMO3: "vamos.com.br",
+  AMER3: "americanas.com.br",
+  NTCO3: "natura.com.br",
+  JPM: "jpmorganchase.com",
+  BAC: "bankofamerica.com",
+  XOM: "exxonmobil.com",
+  WMT: "walmart.com",
+  MA: "mastercard.com",
+  V: "visa.com",
+  HD: "homedepot.com",
+  CAT: "caterpillar.com",
+  CRM: "salesforce.com",
+  ORCL: "oracle.com",
+  AMD: "amd.com",
+  INTC: "intel.com",
+  NFLX: "netflix.com",
+  PYPL: "paypal.com",
+  ABBV: "abbvie.com",
+  AVGO: "broadcom.com",
+  QCOM: "qualcomm.com",
+  TXN: "ti.com",
+  AMGN: "amgen.com",
+  ISRG: "intuitive.com",
+  ADBE: "adobe.com",
+  INTU: "intuit.com",
+  CMCSA: "comcast.com",
+  PEP: "pepsico.com",
+  COKE: "coca-cola.com",
+  WM: "wastemanagement.com",
+  GE: "ge.com",
+  UNH: "uhc.com",
+  CVS: "cvshealth.com",
+  TMO: "thermofisher.com",
+  LLY: "lilly.com",
+  MRK: "merck.com",
+  PFE: "pfizer.com",
+  BMY: "bms.com",
+  ABBV: "abbvie.com"
+};
+
+// Public asset identifiers only; image errors always fall back to ticker initials.
+function assetLogoSources(a){
+ const ticker=String(a.ticker||"").toUpperCase(),key=ticker.replace(/[^A-Z0-9]/g,"");
+ if(!/^[A-Z0-9][A-Z0-9.-]{0,15}$/.test(ticker))return [];
+ const urls=[];
+ if(a.classe==="Bitcoin")return ["https://cdn.simpleicons.org/bitcoin"];
+ if(["Ações Brasil","FIIs","ETFs Brasil"].includes(a.classe)){
+   if(SimpleLogo(key)&&a.classe==="Ações Brasil")urls.push(SimpleLogo(key));
+   urls.push("https://icons.brapi.dev/icons/"+encodeURIComponent(ticker)+".svg");
+ }else if(["Stocks","REITs","ETFs Internacionais"].includes(a.classe)){
+   if(a.classe!=="ETFs Internacionais"&&SimpleLogo(key))urls.push(SimpleLogo(key));
+   urls.push("https://financialmodelingprep.com/image-stock/"+encodeURIComponent(ticker)+".png");
+ }
+ // Never substitute a fund manager's mark for the fund itself.
+ if(["Stocks","REITs","Ações Brasil"].includes(a.classe)&&Object.hasOwn(LOGO_DOMAINS,key)){
+   urls.push("https://icons.duckduckgo.com/ip3/"+encodeURIComponent(LOGO_DOMAINS[key])+".ico");
+ }
+ return [...new Set(urls)];
+}
+function SimpleLogo(key){return Object.hasOwn(SIMPLE_ICON_SLUGS,key)?"https://cdn.simpleicons.org/"+encodeURIComponent(SIMPLE_ICON_SLUGS[key]):null}
+function assetCell(a){
+ const wrap=document.createElement("span");wrap.className="asset-cell";
+ const badge=document.createElement("span");badge.className="asset-mark";badge.setAttribute("aria-hidden","true");
+ const initials=document.createElement("span");initials.textContent=a.ticker.replace(/[^A-Z0-9]/g,"").slice(0,3);badge.append(initials);
+ const sources=assetLogoSources(a);
+ if(sources.length){const img=document.createElement("img");img.alt="";img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";let i=0;
+ img.onload=()=>{if(img.naturalWidth<2||img.naturalHeight<2){img.onerror();return}img.classList.add("loaded");initials.hidden=true};
+ img.onerror=()=>{img.classList.remove("loaded");initials.hidden=false;if(++i<sources.length)img.src=sources[i];else img.remove()};
+ badge.append(img);img.src=sources[0];}
+ const label=document.createElement("span");label.textContent=a.ticker;wrap.append(badge,label);return wrap;
+}
+
 function row(cols){let tr=document.createElement("tr");for(const c of cols){let td=document.createElement("td");if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td)}return tr}
 function render(){if(!state)return;const data=state.data, list=holdings(data);
  let br=0,us=0;const by=new Map(),byBR=new Map(),byUS=new Map();for(const a of list){if(a.moeda==="BRL")br+=a.mercado;else us+=a.mercado;const sub=a.moeda==="BRL"?byBR:byUS;sub.set(a.classe,(sub.get(a.classe)||0)+a.mercado);const v=a.moeda==="BRL"?a.mercado:fx?a.mercado*fx.valor:0;by.set(a.classe,(by.get(a.classe)||0)+v)}
@@ -109,8 +257,8 @@ function render(){if(!state)return;const data=state.data, list=holdings(data);
  donut("donut","legenda",by,total,"BRL",true);donut("donut-br","legenda-br",byBR,br,"BRL");donut("donut-us","legenda-us",byUS,us,"USD");
  $("class-tabs").replaceChildren(...["",...categories.filter(c=>list.some(a=>a.classe===c))].map(c=>{const b=document.createElement("button");b.type="button";b.className=c===$("filtro").value?"active":"subtle";b.textContent=(c||"Todos")+" ("+list.filter(a=>!c||a.classe===c).length+")";b.onclick=()=>{$("filtro").value=c;render()};return b}));
  const filtered=list.filter(a=>!$("filtro").value||a.classe===$("filtro").value).sort((a,b)=>a.ticker.localeCompare(b.ticker));
- $("ativos").replaceChildren(...filtered.map(a=>{const action=document.createElement("button");action.type="button";action.className="subtle";action.textContent="+ Movimento";action.onclick=()=>openMovement(a);const v=a.moeda==="BRL"?a.mercado:fx?a.mercado*fx.valor:0;const pct=(!fx&&a.moeda==="USD")||!total?"—":(100*v/total).toFixed(2).replace(".",",")+"%";return row([a.ticker,a.classe,num(a.q),fmt(a.pm,a.moeda),a.cot?fmt(a.cot.valor,a.moeda)+" · "+a.cot.data:"—",fmt(a.mercado,a.moeda),pct,action])}));$("vazio").hidden=!!filtered.length;
- $("movimentos").replaceChildren(...[...data.movimentos].reverse().map(m=>{const b=document.createElement("button");b.type="button";b.className="link";b.textContent="Excluir";b.onclick=()=>{if(confirm("Excluir esta movimentação?"))save({...data,movimentos:data.movimentos.filter(x=>x.id!==m.id)})};return row([m.data,m.ticker,{compra:"Compra",saldo:"Posição inicial",venda:"Venda",provento:"Provento"}[m.tipo],m.tipo==="provento"?"—":num(m.qtd),fmt(m.tipo==="provento"?m.valor:m.valor*m.qtd,m.moeda),b])}));
+ $("ativos").replaceChildren(...filtered.map(a=>{const action=document.createElement("button");action.type="button";action.className="subtle";action.textContent="+ Movimento";action.onclick=()=>openMovement(a);const v=a.moeda==="BRL"?a.mercado:fx?a.mercado*fx.valor:0;const pct=(!fx&&a.moeda==="USD")||!total?"—":(100*v/total).toFixed(2).replace(".",",")+"%";return row([assetCell(a),a.classe,num(a.q),fmt(a.pm,a.moeda),a.cot?fmt(a.cot.valor,a.moeda)+" · "+a.cot.data:"—",fmt(a.mercado,a.moeda),pct,action])}));$("vazio").hidden=!!filtered.length;
+ $("movimentos").replaceChildren(...[...data.movimentos].reverse().map(m=>{const b=document.createElement("button");b.type="button";b.className="link";b.textContent="Excluir";b.onclick=()=>{if(confirm("Excluir esta movimentação?"))save({...data,movimentos:data.movimentos.filter(x=>x.id!==m.id)})};return row([m.data,assetCell(m),{compra:"Compra",saldo:"Posição inicial",venda:"Venda",provento:"Provento"}[m.tipo],m.tipo==="provento"?"—":num(m.qtd),fmt(m.tipo==="provento"?m.valor:m.valor*m.qtd,m.moeda),b])}));
  const ys=[...new Set([day().slice(0,4),...data.movimentos.map(m=>m.data.slice(0,4))])].sort().reverse(),old=$("ano").value;$("ano").replaceChildren(...ys.map(y=>new Option(y,y)));if(ys.includes(old))$("ano").value=old;
  renderIncome();
 }
