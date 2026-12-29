@@ -3069,6 +3069,7 @@ async function atualizarCotacoes() {
     quotesStatusTitle.textContent = `${totalAtualizados} de ${ativosB3.length + ativosInternacionais.length + reservas.length} ${totalAtualizados === 1 ? "cotação atualizada" : "cotações atualizadas"}`;
     const partes = [`Brasil: ${atualizadosB3}`, `Internacional: ${atualizadosInternacionais}`];
     if(reservas.length)partes.push("BTC: "+atualizadosBTC);
+    partes.push(falhaFX?"Dólar: última cotação preservada":cambioWM?"Dólar: "+formatarData(cambioWM.data)+" · "+cambioWM.fonte:"Dólar: indisponível");
     if (naoEncontrados.length) partes.push(`sem cotação: ${naoEncontrados.join(", ")}`);
     if (ambiguos.length) partes.push(`escolha o ticker: ${ambiguos.join("; ")}`);
     if (falhas.length) partes.push(`falhas em ${falhas.length} consulta(s) • preços anteriores sinalizados`);
@@ -3125,11 +3126,14 @@ function iniciarAtualizacaoAutomaticaCotacoes() {
   window.setTimeout(() => atualizarCotacoesAutomaticamente(), 500);
 
   // Enquanto o Planner permanecer aberto, verifica novamente a cada 15 minutos.
-  window.setInterval(() => atualizarCotacoesAutomaticamente({ forcar: true }), BRAPI_AUTO_INTERVAL_MS);
+  window.setInterval(() => {
+    if(!document.hidden) atualizarFX();
+    atualizarCotacoesAutomaticamente({ forcar: true });
+  }, BRAPI_AUTO_INTERVAL_MS);
 
   // Ao voltar para uma aba que ficou em segundo plano, verifica se os preços ficaram antigos.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) atualizarCotacoesAutomaticamente();
+    if (!document.hidden) { atualizarFX(); atualizarCotacoesAutomaticamente(); }
   });
 }
 
@@ -3820,15 +3824,26 @@ function apresentarTotal(){
   campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS e demais ETFs internacionais estão na mesma classe. Reservas cadastradas estão incluídas."+(divisao.temBTC?" Bitcoin integra a visão em dólares, convertido pelo câmbio do painel quando necessário. Sua moeda de registro não foi alterada."+ (divisao.pendente?" Valor em reais mantido no total geral, conversão para USD pendente.":""):"");
 }
 async function mercadoWM(tipo,symbol=""){
+  // A fonte diária pode ficar defasada durante o pregão. Consultar primeiro
+  // o servidor (mercado) e usar a referência diária somente como contingência.
   if(tipo==="fx"){
-    try{
-      const resposta=await fetch("https://api.frankfurter.dev/v2/rate/USD/BRL",{signal:AbortSignal.timeout(5500)});
-      if(resposta.ok){
-        const d=await resposta.json();
-        if(d.base==="USD"&&d.quote==="BRL"&&Number.isFinite(d.rate)&&d.rate>0&&validarData(d.date)&&d.date<=diaBrasil()&&Date.now()-Date.parse(d.date)<8*86400000)
-          return {valor:d.rate,data:d.date,fonte:"Frankfurter"};
-      }
-    }catch{}
+    const valida=d=>d&&Number.isFinite(d.valor)&&d.valor>0&&validarData(d.data)
+      &&d.data<=diaBrasil()&&Date.now()-Date.parse(d.data)<8*86400000;
+    const servidor=async()=>{
+      const r=await fetch("/.netlify/functions/mercado?tipo=fx",{cache:"no-cache",signal:AbortSignal.timeout(17000)});
+      if(!r.ok)throw Error("Câmbio indisponível");
+      const d=await r.json();if(d.moeda!=="BRL"||!valida(d))throw Error("Câmbio inválido");return d;
+    };
+    const diario=async()=>{
+      const r=await fetch("https://api.frankfurter.dev/v2/rate/USD/BRL",{cache:"no-cache",signal:AbortSignal.timeout(5500)});
+      if(!r.ok)throw Error("Referência indisponível");
+      const d=await r.json();if(d.base!=="USD"||d.quote!=="BRL")throw Error("Moeda inválida");
+      const v={valor:d.rate,data:d.date,fonte:"Frankfurter · referência diária"};if(!valida(v))throw Error("Referência inválida");return v;
+    };
+    const candidatos=(await Promise.allSettled([servidor(),diario()])).filter(x=>x.status==="fulfilled").map(x=>x.value);
+    candidatos.sort((a,b)=>b.data.localeCompare(a.data)); // em empate, prioriza o servidor.
+    if(!candidatos.length)throw Error("Sem câmbio válido");
+    return candidatos[0];
   }
   const r=await fetch("/.netlify/functions/mercado?"+new URLSearchParams({tipo,symbol}),{signal:AbortSignal.timeout(17000)});
   if(!r.ok)throw Error("Sem dados de mercado");
@@ -3842,6 +3857,7 @@ function atualizarFX(){
   if(pedindoFX)return pedindoFX;
   campoWM("fxBotao").disabled=true;
   pedindoFX=mercadoWM("fx").then(({valor,data,fonte})=>{
+    if(cambioWM?.data && data<cambioWM.data){falhaFX=true;return}
     cambioWM={valor,data,fonte};falhaFX=false;
     localStorage.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
   }).catch(()=>{falhaFX=true}).finally(()=>{
@@ -4145,3 +4161,4 @@ function guardarEventosFonte(a,d){
   }
   a.eventosFonte=Array.from(eventos.values());
 }
+
