@@ -4,7 +4,7 @@ import { getUser, login, logout, acceptInvite, recoverPassword, requestPasswordR
 import { getStore } from "@netlify/blobs";
 const headers = {"Cache-Control":"private, no-store", "Content-Type":"application/json; charset=utf-8", "X-Content-Type-Options":"nosniff"};
 const out = (status, body) => new Response(JSON.stringify(body), {status,headers});
-const classes = new Set(["Ações Brasil","FIIs","Stocks","ETFs Internacionais","REITs","Bitcoin","Reserva de emergência","Outros BRL","Outros USD"]);
+const classes = new Set(["Ações Brasil","FIIs","ETFs Brasil","Stocks","ETFs Internacionais","REITs","Bitcoin","Reserva de emergência","Outros BRL","Outros USD"]);
 const usd = new Set(["Stocks","ETFs Internacionais","REITs","Bitcoin","Outros USD"]);
 const tickerRx = /^[A-Z0-9][A-Z0-9.-]{0,15}$/;
 const validDate = d => typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d+"T00:00:00Z")) && new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
@@ -30,7 +30,17 @@ export function validatePortfolio(data) {
     if(!c||!classes.has(c.classe)||!tickerRx.test(c.ticker)||!validDate(c.data)||!n(c.valor,0.00000001)||!["Mercado","Manual"].includes(c.fonte))throw Error("Cotação inválida");
     return {ticker:c.ticker,classe:c.classe,valor:c.valor,data:c.data,fonte:c.fonte};
   });
-  return {movimentos,cotacoes};
+  const metas={};
+  if(data.metas!==undefined){
+    if(!data.metas||typeof data.metas!=="object"||Array.isArray(data.metas))throw Error("Dados inválidos");
+    for(const [classe,pct] of Object.entries(data.metas)){
+      if(!classes.has(classe)||!n(pct,0,100))throw Error("Dados inválidos");
+      metas[classe]=pct;
+    }
+    const soma=Object.values(metas).reduce((a,b)=>a+b,0);
+    if(soma!==0&&Math.abs(soma-100)>0.001)throw Error("Dados inválidos");
+  }
+  return {movimentos,cotacoes,metas};
 }
 export default async function handler(req) {
   if(!["GET","POST"].includes(req.method))return out(405,{error:"Método não permitido."});

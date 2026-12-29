@@ -1,18 +1,56 @@
 "use strict";
 const $=id=>document.getElementById(id);
-const categories=["Ações Brasil","FIIs","Stocks","ETFs Internacionais","REITs","Bitcoin","Reserva de emergência","Outros BRL","Outros USD"];
+const categories=["Ações Brasil","FIIs","ETFs Brasil","Stocks","ETFs Internacionais","REITs","Bitcoin","Reserva de emergência","Outros BRL","Outros USD"];
 const foreign=new Set(["Stocks","ETFs Internacionais","REITs","Bitcoin","Outros USD"]);
-const colors=["#29a97f","#d6ac54","#538fcf","#dc8b63","#9a7ac7","#f1a743","#79a99e","#aaa","#6e8b9f"];
+const colors=["#29c78f","#f3c45b","#93b487","#80c5eb","#dc8b63","#9a7ac7","#f1a743","#79a99e","#aaa","#6e8b9f"];
 const fmt=(v,m="BRL")=>Number.isFinite(v)?new Intl.NumberFormat("pt-BR",{style:"currency",currency:m}).format(v):"—";
 const num=v=>new Intl.NumberFormat("pt-BR",{maximumFractionDigits:10}).format(v);
 const day=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
 const posKey=m=>m.classe+"|"+m.ticker;
 const cur=c=>foreign.has(c)?"USD":"BRL";
-let state=null,fx=null,mode="login",token="",busy=false,epoch=0;
+let state=null,fx=null,mode="login",token="",busy=false,epoch=0,page="dashboard",selectedQuote=null,quoteSeq=0;
+const catalogoAtivos = [
+  ["Ações Brasil","BRL",[
+    ["UNIP3","Unipar ON"],["UNIP5","Unipar PNA"],["UNIP6","Unipar PNB"],["CXSE3","Caixa Seguridade"],["CPFE3","CPFL Energia"],["WEGE3","WEG"],["VALE3","Vale"],["PETR3","Petrobras ON"],["PETR4","Petrobras PN"],
+    ["ITUB3","Itaú ON"],["ITUB4","Itaú PN"],["ITSA4","Itaúsa"],["BBAS3","Banco do Brasil"],["BBDC3","Bradesco ON"],["BBDC4","Bradesco PN"],
+    ["SANB11","Santander Brasil"],["TAEE11","Taesa"],["ALUP11","Alupar"],["PSSA3","Porto Seguro"],["EGIE3","Engie Brasil"],
+    ["ABEV3","Ambev"],["B3SA3","B3"],["SUZB3","Suzano"],["RADL3","RD Saúde"],["FLRY3","Fleury"],["LREN3","Lojas Renner"],
+    ["GGBR4","Gerdau"],["VIVT3","Telefônica Brasil"],["TIMS3","TIM"],["BBSE3","BB Seguridade"]
+  ]],
+  ["FIIs","BRL",[
+    ["XPLG11","XP Log"],["XPML11","XP Malls"],["KNRI11","Kinea Renda Imobiliária"],["KNSC11","Kinea Securities"],
+    ["HGLG11","Logística"],["BTLG11","BTG Logística"],["VISC11","Vinci Shopping Centers"],["VRTA11","Fator Verità"],
+    ["MXRF11","Maxi Renda"],["HGRU11","Renda Urbana"],["HGBS11","Hedge Brasil Shopping"],["KNCR11","Kinea Rendimentos"],
+    ["KNIP11","Kinea Índices de Preços"],["VILG11","Vinci Logística"],["BRCO11","Bresco Logística"],["PVBI11","VBI Prime Properties"],["TRXF11","TRX Real Estate"]
+  ]],
+  ["ETFs Brasil","BRL",[["BOVA11","Ibovespa"],["IVVB11","S&P 500"],["SMAL11","Small Caps"],["WRLD11","Ações globais"],["SPXI11","S&P 500"],["HASH11","Criptoativos"]]],
+  ["Stocks","USD",[
+    ["AAPL","Apple"],["MSFT","Microsoft"],["AMZN","Amazon"],["GOOGL","Alphabet A"],["GOOG","Alphabet C"],["META","Meta"],
+    ["COST","Costco"],["WMT","Walmart"],["NVDA","Nvidia"],["TSLA","Tesla"],["KO","Coca-Cola"],["MCD","McDonald's"],
+    ["V","Visa"],["MA","Mastercard"],["DIS","Disney"],["NFLX","Netflix"],["PYPL","PayPal"],["ADBE","Adobe"],["INTC","Intel"],
+    ["AMD","AMD"],["ORCL","Oracle"],["CRM","Salesforce"],["QCOM","Qualcomm"],["FTNT","Fortinet"],["BRK.B","Berkshire Hathaway"],
+    ["JPM","JPMorgan"],["JNJ","Johnson & Johnson"],["PG","Procter & Gamble"],["PEP","PepsiCo"],["XOM","Exxon Mobil"]
+  ]],
+  ["REITs","USD",[["O","Realty Income"],["PLD","Prologis"],["VICI","VICI Properties"],["AMT","American Tower"],["EQIX","Equinix"],["DLR","Digital Realty"],["WELL","Welltower"],["SPG","Simon Property Group"]]],
+  ["ETFs Internacionais","USD",[["VOO","Vanguard S&P 500"],["VTI","Vanguard Total Stock Market"],["QQQ","Invesco Nasdaq 100"],["SPY","SPDR S&P 500"],["VT","Vanguard Total World"],["SCHD","Schwab US Dividend Equity"],["CSPX","iShares Core S&P 500 UCITS"],["CNDX","iShares Nasdaq 100 UCITS"],["SEMI","iShares MSCI Global Semiconductors UCITS"],["SMH","VanEck Semiconductor (EUA)"],["SMH.L","VanEck Semiconductor UCITS (Londres)"]]],
+  ["Bitcoin","USD",[["BTC","Bitcoin"]]],
+].flatMap(([c,m,items])=>items.map(([t,nome])=>({t,c,m,nome})));
+
+
 const endpoint="/.netlify/functions/carteira-conta";
 function message(msg="",error=false,id="status"){const e=$(id);e.textContent=msg;e.classList.toggle("error",error);}
 function option(el,value,label=value){el.append(new Option(label,value));}
-categories.forEach(c=>{option($("classe"),c);option($("filtro"),c);});
+option($("classe"),"","Selecione a classe");categories.forEach(c=>{option($("classe"),c);option($("filtro"),c);});
+function showPage(p){page=p;const logged=!!state;for(const [id,show] of [["dashboard-view",p==="dashboard"],["income-view",p==="dashboard"||p==="dividendos"],["carteira-view",p==="carteira"],["mov-view",p==="movimentacoes"]])$(id).hidden=!show;
+ $("page-title").textContent={dashboard:"Dashboard",carteira:"Carteira",dividendos:"Dividendos",movimentacoes:"Movimentações"}[p];
+ document.querySelectorAll("#nav button").forEach(b=>{b.classList.toggle("active",b.dataset.page===p);if(b.dataset.page===p)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+ if(logged)window.scrollTo(0,0);
+}
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>showPage(b.dataset.page));
+let theme="dark";try{theme=localStorage.getItem("cervi-client-theme")||"dark"}catch{}
+function applyTheme(){document.documentElement.dataset.theme=theme;$("tema").textContent=theme==="dark"?"Modo claro":"Modo escuro";}
+applyTheme();$("tema").onclick=()=>{theme=theme==="dark"?"light":"dark";try{localStorage.setItem("cervi-client-theme",theme)}catch{}applyTheme()};
+
 function setMode(m){
   mode=m;const viaToken=m==="invite"||m==="recover";
   $("auth").hidden=false;$("auth-title").textContent=viaToken?(m==="invite"?"Crie sua senha":"Redefina sua senha"):m==="requestRecovery"?"Recuperar acesso":"Acesse sua carteira";
@@ -23,10 +61,10 @@ function setMode(m){
   $("auth-submit").textContent=viaToken?"Salvar senha":m==="requestRecovery"?"Enviar instruções":"Entrar";
   $("recuperar").hidden=m!=="login";$("voltar").hidden=m==="login";
 }
-function hidePortfolio(){epoch++;state=null;fx=null;$("painel").hidden=true;$("sair").hidden=true;$("ativos").replaceChildren();$("movimentos").replaceChildren();$("legenda").replaceChildren();$("trimestres").replaceChildren();for(const id of ["conta","total","br","us","rendbr","rendus","cambio","parcial"])$(id).textContent="";if($("modal").open)$("modal").close();setMode("login");}
+function hidePortfolio(){epoch++;quoteSeq++;state=null;fx=null;document.body.classList.remove("logged");$("nav").hidden=true;$("tema").hidden=true;if($("metas-modal").open)$("metas-modal").close();$("painel").hidden=true;$("sair").hidden=true;$("ativos").replaceChildren();$("movimentos").replaceChildren();$("legenda").replaceChildren();$("trimestres").replaceChildren();for(const id of ["conta","total","br","us","rendbr","rendus","cambio","parcial"])$(id).textContent="";if($("modal").open)$("modal").close();setMode("login");}
 async function api(body){const r=await fetch(endpoint,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(20000)});let d;try{d=await r.json()}catch{throw Error("Serviço indisponível.")}if(!r.ok){const e=Error(d.error||"Não foi possível concluir.");e.status=r.status;throw e}return d}
 async function load(){
-  try{const next=await api();if(!next?.data||!Array.isArray(next.data.movimentos))throw Error("Carteira indisponível.");state=next;$("auth").hidden=true;$("painel").hidden=false;$("sair").hidden=false;$("conta").textContent=state.email;render();message("");loadFX(epoch);}
+  try{const next=await api();if(!next?.data||!Array.isArray(next.data.movimentos))throw Error("Carteira indisponível.");state=next;$("auth").hidden=true;$("painel").hidden=false;$( "sair").hidden=false;$("nav").hidden=false;$("tema").hidden=false;document.body.classList.add("logged");$("conta").textContent="Visão consolidada da sua carteira";showPage("dashboard");render();message("");loadFX(epoch);}
   catch(e){hidePortfolio();message(e.status===401?"":e.message,true)}
 }
 const h=new URLSearchParams(location.hash.slice(1));if(h.has("invite_token")||h.has("recovery_token")){token=h.get("invite_token")||h.get("recovery_token");setMode(h.has("invite_token")?"invite":"recover");history.replaceState(null,"",location.pathname);message("")}else load();
@@ -45,17 +83,33 @@ function holdings(data){
 }
 function row(cols){let tr=document.createElement("tr");for(const c of cols){let td=document.createElement("td");if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td)}return tr}
 function render(){if(!state)return;const data=state.data, list=holdings(data);
- let br=0,us=0;const by=new Map();for(const a of list){if(a.moeda==="BRL")br+=a.mercado;else us+=a.mercado;const v=a.moeda==="BRL"?a.mercado:fx?a.mercado*fx.valor:0;by.set(a.classe,(by.get(a.classe)||0)+v)}
+ let br=0,us=0;const by=new Map(),byBR=new Map(),byUS=new Map();for(const a of list){if(a.moeda==="BRL")br+=a.mercado;else us+=a.mercado;const sub=a.moeda==="BRL"?byBR:byUS;sub.set(a.classe,(sub.get(a.classe)||0)+a.mercado);const v=a.moeda==="BRL"?a.mercado:fx?a.mercado*fx.valor:0;by.set(a.classe,(by.get(a.classe)||0)+v)}
  const total=br+(fx?us*fx.valor:0);
  $("total").textContent=fmt(total);$("br").textContent=fmt(br);$("us").textContent=fmt(us,"USD");
  $("cambio").textContent=fx?"US$ 1 = "+fmt(fx.valor)+" · "+fx.data+" · "+fx.fonte:"Câmbio indisponível"+(us?" · total em reais parcial":"");
  $("parcial").textContent=list.some(a=>a.cot?.fonte==="Preço de compra")?"Posições sem cotação de mercado usam o último preço de compra como referência; confirme antes de usar.":"";
  if(!fx&&us)$("parcial").textContent+=" Ativos em dólares excluídos do total consolidado, até obter câmbio.";
- let start=0,segments=[];$("legenda").replaceChildren();
- categories.forEach((c,i)=>{const v=by.get(c)||0;if(v<=0||!total)return;const end=start+100*v/total;segments.push(colors[i]+" "+start+"% "+end+"%");start=end;const div=document.createElement("div");div.className="legend-row";const dot=document.createElement("span");dot.className="dot";dot.style.background=colors[i];const label=document.createElement("span");label.textContent=c;const b=document.createElement("b");b.textContent=(100*v/total).toLocaleString("pt-BR",{maximumFractionDigits:2})+"%";div.append(dot,label,b);$("legenda").append(div)});
- $("donut").style.background=segments.length?"conic-gradient("+segments.join(",")+")":"#e6eeea";
+ const metas=data.metas||{}, hasMetas=Object.values(metas).some(x=>x>0);
+ $("donut-total").textContent=fmt(total);$("donut-br-total").textContent=fmt(br);$("donut-us-total").textContent=fmt(us,"USD");
+ function donut(id,legend,map,sum,money,main=false){
+  let start=0,segments=[];$(legend).replaceChildren();if(main)$("alloc-bar").replaceChildren();
+  if(main){const head=document.createElement("div");head.className="allocation-head";for(const x of ["Classe de ativo","Atual","Meta"]) {let el=document.createElement("span");el.textContent=x;head.append(el)}$(legend).append(head)}
+  categories.forEach((c,i)=>{const v=map.get(c)||0,target=metas[c]||0;if(!v&&(!main||!target))return;const pct=sum?100*v/sum:0,end=start+pct;
+   if(pct>0){segments.push(colors[i]+" "+start+"% "+end+"%");start=end;if(main){const seg=document.createElement("span");seg.style.cssText="width:"+pct+"%;background:"+colors[i];$("alloc-bar").append(seg)}}
+   const div=document.createElement("div");div.className=main?"legend-row allocation-row":"legend-row";
+   const label=document.createElement("div"),dot=document.createElement("span");dot.className="dot";dot.style.background=colors[i];const name=document.createElement("strong");name.textContent=c;label.append(dot,name);
+   if(main){const detail=document.createElement("small");detail.textContent=fmt(v,money)+(foreign.has(c)&&fx?" ("+fmt(byUS.get(c)||0,"USD")+")":"");label.append(detail)}
+   const b=document.createElement("b");b.textContent=main&&!fx&&us?"—":(pct).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";div.append(label,b);
+   if(main){const m=document.createElement("span");m.textContent=hasMetas?target.toLocaleString("pt-BR",{maximumFractionDigits:2})+"%":"—";if(hasMetas&&(fx||!us)){const delta=document.createElement("small");delta.textContent=(pct-target>=0?"+":"")+(pct-target).toFixed(2).replace(".",",")+" p.p.";m.append(delta)}div.append(m)}
+   $(legend).append(div);
+  });
+  $(id).style.background=segments.length?"conic-gradient("+segments.join(",")+")":"var(--line)";
+  if(!main&&!sum){const empty=document.createElement("p");empty.className="muted";empty.textContent="Nenhum ativo nesta carteira.";$(legend).append(empty)}
+ }
+ donut("donut","legenda",by,total,"BRL",true);donut("donut-br","legenda-br",byBR,br,"BRL");donut("donut-us","legenda-us",byUS,us,"USD");
+ $("class-tabs").replaceChildren(...["",...categories.filter(c=>list.some(a=>a.classe===c))].map(c=>{const b=document.createElement("button");b.type="button";b.className=c===$("filtro").value?"active":"subtle";b.textContent=(c||"Todos")+" ("+list.filter(a=>!c||a.classe===c).length+")";b.onclick=()=>{$("filtro").value=c;render()};return b}));
  const filtered=list.filter(a=>!$("filtro").value||a.classe===$("filtro").value).sort((a,b)=>a.ticker.localeCompare(b.ticker));
- $("ativos").replaceChildren(...filtered.map(a=>row([a.ticker,a.classe,num(a.q),fmt(a.pm,a.moeda),a.cot?fmt(a.cot.valor,a.moeda)+" · "+a.cot.data:"—",fmt(a.mercado,a.moeda)])));$("vazio").hidden=!!filtered.length;
+ $("ativos").replaceChildren(...filtered.map(a=>{const action=document.createElement("button");action.type="button";action.className="subtle";action.textContent="+ Movimento";action.onclick=()=>openMovement(a);const v=a.moeda==="BRL"?a.mercado:fx?a.mercado*fx.valor:0;const pct=(!fx&&a.moeda==="USD")||!total?"—":(100*v/total).toFixed(2).replace(".",",")+"%";return row([a.ticker,a.classe,num(a.q),fmt(a.pm,a.moeda),a.cot?fmt(a.cot.valor,a.moeda)+" · "+a.cot.data:"—",fmt(a.mercado,a.moeda),pct,action])}));$("vazio").hidden=!!filtered.length;
  $("movimentos").replaceChildren(...[...data.movimentos].reverse().map(m=>{const b=document.createElement("button");b.type="button";b.className="link";b.textContent="Excluir";b.onclick=()=>{if(confirm("Excluir esta movimentação?"))save({...data,movimentos:data.movimentos.filter(x=>x.id!==m.id)})};return row([m.data,m.ticker,{compra:"Compra",venda:"Venda",provento:"Provento"}[m.tipo],m.tipo==="provento"?"—":num(m.qtd),fmt(m.tipo==="provento"?m.valor:m.valor*m.qtd,m.moeda),b])}));
  const ys=[...new Set([day().slice(0,4),...data.movimentos.map(m=>m.data.slice(0,4))])].sort().reverse(),old=$("ano").value;$("ano").replaceChildren(...ys.map(y=>new Option(y,y)));if(ys.includes(old))$("ano").value=old;
  renderIncome();
@@ -64,12 +118,36 @@ function renderIncome(){if(!state)return;const year=$("ano").value, qs=Array.fro
  $("rendbr").textContent=fmt(qs.reduce((s,q)=>s+q.BRL,0));$("rendus").textContent=fmt(qs.reduce((s,q)=>s+q.USD,0),"USD");$("trimestres").replaceChildren(...qs.map((q,i)=>{const box=document.createElement("div");box.className="quarter";const t=document.createElement("b");t.textContent=(i+1)+"º trimestre";const br=document.createElement("strong");br.textContent=fmt(q.BRL);const us=document.createElement("span");us.textContent=fmt(q.USD,"USD");box.append(t,br,us);return box}));}
 $("ano").onchange=renderIncome;$("filtro").onchange=render;
 async function save(data,owned=false){if(!state||(!owned&&busy))return false;const e=epoch;const rev=state.revision;busy=true;try{const next=await api({action:"save",revision:rev,data});if(e!==epoch)return false;state=next;render();message("Carteira salva.");return true}catch(err){if(err.status===401){hidePortfolio();message("Sessão expirada. Entre novamente.",true)}else message(err.message,true,$("modal").open?"mov-status":"status");return false}finally{busy=false}}
-$("nova").onclick=()=>{if(busy)return;$("mov-form").reset();$("data").value=day();message("",false,"mov-status");syncForm();$("modal").showModal()};$("fechar").onclick=()=>$("modal").close();
-function syncForm(){const div=$("tipo").value==="provento";$("qtd-label").hidden=div;$("qtd").required=!div;$("valor-titulo").textContent=div?"Valor total líquido":"Preço unitário";$("moeda").textContent="Moeda: "+cur($("classe").value)}$("tipo").onchange=syncForm;$("classe").onchange=syncForm;
-$("mov-form").onsubmit=async e=>{e.preventDefault();if(!state||busy)return;const classe=$("classe").value,tipo=$("tipo").value;const m={id:crypto.randomUUID(),ticker:$("ticker").value.trim().toUpperCase(),classe,moeda:cur(classe),tipo,data:$("data").value,qtd:tipo==="provento"?0:Number($("qtd").value),valor:Number($("valor").value)};if(await save({...state.data,movimentos:[...state.data.movimentos,m]}))$("modal").close()};
+const normalize=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toUpperCase();
+const tickerRX=/^[A-Z0-9][A-Z0-9.-]{0,15}$/;
+function lookup(q){q=normalize(q);if(!q)return[];const saved=(state?.data.movimentos||[]).map(m=>({t:m.ticker,c:m.classe,m:m.moeda,nome:"Na sua carteira"}));const merged=new Map();for(const a of [...saved,...catalogoAtivos]){let k=a.c+"|"+a.t;if(!merged.has(k))merged.set(k,a)}
+ return [...merged.values()].map(a=>({a,rank:a.t===q?0:a.t.startsWith(q)?1:normalize(a.nome).startsWith(q)?2:normalize(a.nome).includes(q)?3:9})).filter(x=>x.rank<9).sort((a,b)=>a.rank-b.rank||a.a.t.localeCompare(b.a.t)).slice(0,12).map(x=>x.a)}
+function quoteArgs(a){let symbol=a.ticker,tipo;
+ if(a.classe==="Bitcoin"){return ["btc","BTC-BRL"]}if(["Ações Brasil","FIIs","ETFs Brasil"].includes(a.classe))tipo="br";else if(["Stocks","REITs","ETFs Internacionais"].includes(a.classe)){if(a.classe==="ETFs Internacionais"&&(/^(CSPX|CNDX|SEMI)(\.L)?$/.test(symbol)||symbol==="SMH.L")){tipo="lse";symbol=symbol.replace(/\.L$/,"")+".L"}else{tipo="us";if(symbol==="BRK.B")symbol="BRK-B"}}else return null;return [tipo,symbol]}
+async function getQuote(a){const args=quoteArgs(a);if(!args)return null;const [tipo,symbol]=args;if(tipo==="btc"&&!fx)return null;const q=await market(tipo,symbol);const expected=tipo==="br"||tipo==="btc"?"BRL":"USD";if(q.moeda!==expected||q.ticker!==(tipo==="br"?symbol+".SA":symbol))return null;return {ticker:a.ticker,classe:a.classe,valor:tipo==="btc"?q.valor/fx.valor:q.valor,data:q.data,fonte:"Mercado"}}
+function showQuote(){const seq=++quoteSeq;selectedQuote=null;$("quote-note").textContent="";const ticker=normalize($("ticker").value),classe=$("classe").value;if(!tickerRX.test(ticker)||!classe||!quoteArgs({ticker,classe}))return;
+ $("quote-note").textContent="Buscando cotação de mercado…";getQuote({ticker,classe}).then(q=>{if(seq!==quoteSeq||!$("modal").open)return;selectedQuote=q;$("quote-note").textContent=q?"Cotação de referência: "+fmt(q.valor,cur(classe))+" · "+q.data+". Informe o preço efetivo da sua compra.":"Cotação indisponível; informe o preço da operação."}).catch(()=>{if(seq===quoteSeq&&$("modal").open)$("quote-note").textContent="Cotação indisponível; informe o preço da operação."})}
+function selectTicker(a){$("ticker").value=a.t;$("classe").value=a.c;$("ticker-suggestions").hidden=true;$("ticker-note").textContent=(a.nome||a.t)+" · "+a.c+" · "+a.m;syncForm();showQuote();$("qtd").focus()}
+function showSuggestions(){const q=$("ticker").value,items=lookup(q);const el=$("ticker-suggestions");el.replaceChildren();for(const a of items){const b=document.createElement("button");b.type="button";b.className="suggestion";const strong=document.createElement("strong");strong.textContent=a.t+" · "+a.nome;const small=document.createElement("small");small.textContent=a.c+" · "+a.m;b.append(strong,small);b.onclick=()=>selectTicker(a);el.append(b)}el.hidden=!items.length;$("ticker-note").textContent=q&&!items.length?"Não encontrado no catálogo. Informe o ticker completo e selecione a classe.":""}
+$("ticker").oninput=()=>{quoteSeq++;selectedQuote=null;$("quote-note").textContent="";$("classe").value="";syncForm();showSuggestions();const exact=lookup($("ticker").value).filter(a=>a.t===normalize($("ticker").value));if(exact.length===1){$("classe").value=exact[0].c;syncForm();showQuote()}};
+$("ticker").onfocus=showSuggestions;
+$("ticker").onkeydown=e=>{if(e.key==="ArrowDown"&&!$("ticker-suggestions").hidden){e.preventDefault();$("ticker-suggestions").querySelector("button")?.focus()}};
+function openMovement(a){if(busy)return;$("mov-form").reset();$("data").value=day();$("ticker-suggestions").hidden=true;$("ticker-note").textContent="";$("quote-note").textContent="";selectedQuote=null;quoteSeq++;message("",false,"mov-status");syncForm();$("modal").showModal();if(a)selectTicker({t:a.ticker,c:a.classe,m:a.moeda,nome:"Na sua carteira"})}
+$("nova").onclick=()=>openMovement();$("fechar").onclick=()=>{quoteSeq++;$("modal").close()};
+function syncForm(){const div=$("tipo").value==="provento";$("qtd-label").hidden=div;$("qtd").required=!div;$("valor-titulo").textContent=div?"Valor total líquido":"Preço unitário";$("moeda").textContent=$("classe").value?"Moeda: "+cur($("classe").value):""}
+$("tipo").onchange=syncForm;$("classe").onchange=()=>{syncForm();showQuote()};
+$("mov-form").onsubmit=async e=>{e.preventDefault();if(!state||busy)return;const classe=$("classe").value,tipo=$("tipo").value,ticker=normalize($("ticker").value);
+ if(!categories.includes(classe)){message("Selecione uma classe de ativo.",true,"mov-status");return}const matches=lookup(ticker);if(!tickerRX.test(ticker)){message("Selecione um ativo ou informe o ticker completo.",true,"mov-status");return}if(matches.length&&!matches.some(a=>a.t===ticker)&&matches.some(a=>a.t.startsWith(ticker))){message("Escolha o ticker completo na lista de sugestões.",true,"mov-status");return}
+ const m={id:crypto.randomUUID(),ticker,classe,moeda:cur(classe),tipo,data:$("data").value,qtd:tipo==="provento"?0:Number($("qtd").value),valor:Number($("valor").value)};
+ const prices=new Map(state.data.cotacoes.map(c=>[posKey(c),c]));if(selectedQuote&&posKey(selectedQuote)===posKey(m)&&(!prices.has(posKey(m))||prices.get(posKey(m)).data<=selectedQuote.data))prices.set(posKey(m),selectedQuote);
+ if(await save({...state.data,movimentos:[...state.data.movimentos,m],cotacoes:[...prices.values()]})){$("modal").close();showPage("carteira")}};
+function goalSum(){const inputs=[...$("metas-campos").querySelectorAll("input")],sum=inputs.reduce((a,b)=>a+Number(b.value||0),0);$("metas-soma").textContent="Total: "+sum.toFixed(2).replace(".",",")+"%";return sum}
+$("metas").onclick=()=>{if(!state||busy)return;$("metas-campos").replaceChildren(...categories.map(c=>{const l=document.createElement("label"),name=document.createElement("span"),i=document.createElement("input");name.textContent=c;i.type="number";i.min=0;i.max=100;i.step=0.01;i.value=state.data.metas?.[c]||0;i.dataset.classe=c;i.oninput=goalSum;l.append(name,i);return l}));goalSum();$("metas-modal").showModal()};
+$("metas-fechar").onclick=()=>$("metas-modal").close();
+$("metas-limpar").onclick=()=>{for(const i of $("metas-campos").querySelectorAll("input"))i.value=0;goalSum()};
+$("metas-form").onsubmit=async e=>{e.preventDefault();if(!state||busy)return;const sum=goalSum();if(sum!==0&&Math.abs(sum-100)>0.001){$("metas-soma").textContent="A soma precisa ser 100% (ou 0% para limpar).";return}const metas=Object.fromEntries([...$("metas-campos").querySelectorAll("input")].map(i=>[i.dataset.classe,Number(i.value||0)]));if(await save({...state.data,metas}))$("metas-modal").close();else $("metas-soma").textContent="Não foi possível salvar as metas. Recarregue e tente novamente."};
 $("exportar").onclick=()=>{if(!state)return;const blob=new Blob([JSON.stringify(state.data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="minha-carteira-"+day()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $("atualizar").onclick=async()=>{if(!state||busy)return;busy=true;$("atualizar").disabled=true;const ep=epoch, list=holdings(state.data), prices=new Map(state.data.cotacoes.map(c=>[posKey(c),c]));let ok=0;message("Consultando cotações...");
- try{await loadFX(ep);for(const a of list){if(ep!==epoch)return;let tipo,symbol=a.ticker;if(a.classe==="Bitcoin"){if(!fx)continue;tipo="btc";symbol="BTC-BRL"}else if(["Ações Brasil","FIIs"].includes(a.classe))tipo="br";else if(["Stocks","REITs","ETFs Internacionais"].includes(a.classe)){if(a.classe==="ETFs Internacionais"&&/^(CSPX|CNDX|SMH|SEMI)(\.L)?$/.test(symbol)){tipo="lse";symbol=symbol.replace(/\.L$/,"")+".L"}else tipo="us"}else continue;
- try{const q=await market(tipo,symbol),v=tipo==="btc"?q.valor/fx.valor:q.valor;const expected=tipo==="br"||tipo==="btc"?"BRL":"USD";if(q.moeda!==expected||q.ticker!==(tipo==="br"?symbol+".SA":symbol))continue;const old=prices.get(posKey(a));if(old&&q.data<old.data)continue;prices.set(posKey(a),{ticker:a.ticker,classe:a.classe,valor:v,data:q.data,fonte:"Mercado"});ok++}catch{}}
+ try{await loadFX(ep);for(const a of list){if(ep!==epoch)return;try{const q=await getQuote(a);if(!q)continue;const old=prices.get(posKey(a));if(old&&q.data<old.data)continue;prices.set(posKey(a),q);ok++}catch{}}
  if(ok&&ep===epoch){if(await save({...state.data,cotacoes:[...prices.values()]},true))message(ok+" de "+list.length+" cotações atualizadas; demais valores preservados.")}else message("Nenhuma nova cotação disponível. Valores anteriores preservados.",true)
  }finally{busy=false;$("atualizar").disabled=false}};
