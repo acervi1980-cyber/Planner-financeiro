@@ -3843,6 +3843,7 @@ function apresentarTotal(){
     suspensos.length?"Saldo em revisão, fora do total: "+suspensos.map(a=>a.t).join(", "):"",
     antigo?"Câmbio com mais de sete dias.":"",
     falhaFX?(fx?"Câmbio salvo. Falha ao atualizar.":"Câmbio indisponível."):"",
+    fx&&tipoFX(cambioWM)==="referencia"?"Dólar comercial indisponível: usando referência diária, que pode diferir do fechamento.":"",
     r.sem.length?"Sem preço: "+r.sem.join(", "):"",
     r.antigas.length?"Último preço salvo: "+r.antigas.join(", "):"",
     r.semPM.length?"Preço médio pendente: "+r.semPM.join(", "):""
@@ -3850,6 +3851,15 @@ function apresentarTotal(){
   apresentarClassesPainel(r,fx,parcial);
   apresentarProventosPainel();
   campoWM("notaGlobal").textContent=(parcial?"Distribuição parcial. ":"")+"Percentuais sobre o valor consolidado disponível. UCITS e demais ETFs internacionais estão na mesma classe. Reservas cadastradas estão incluídas."+(divisao.temBTC?" Bitcoin integra a visão em dólares, convertido pelo câmbio do painel quando necessário. Sua moeda de registro não foi alterada."+ (divisao.pendente?" Valor em reais mantido no total geral, conversão para USD pendente.":""):"");
+}
+function tipoFX(d){
+  return d?.tipoCotacao==="mercado"||/Yahoo Finance|AwesomeAPI/.test(d?.fonte||"")?"mercado":"referencia";
+}
+// Para a mesma data, nunca substituir cotação comercial por referência diária.
+function compararFX(a,b){
+  return b.data.localeCompare(a.data)||
+    Number(tipoFX(b)==="mercado")-Number(tipoFX(a)==="mercado")||
+    (Number(b.timestamp)||0)-(Number(a.timestamp)||0);
 }
 async function mercadoWM(tipo,symbol=""){
   // A fonte diária pode ficar defasada durante o pregão. Consultar primeiro
@@ -3868,8 +3878,19 @@ async function mercadoWM(tipo,symbol=""){
       const d=await r.json();if(d.base!=="USD"||d.quote!=="BRL")throw Error("Moeda inválida");
       const v={valor:d.rate,data:d.date,fonte:"Frankfurter · referência diária"};if(!valida(v))throw Error("Referência inválida");return v;
     };
-    const candidatos=(await Promise.allSettled([servidor(),diario()])).filter(x=>x.status==="fulfilled").map(x=>x.value);
-    candidatos.sort((a,b)=>b.data.localeCompare(a.data)); // em empate, prioriza o servidor.
+    const comercialDireto=async()=>{
+      const r=await fetch("https://economia.awesomeapi.com.br/json/last/USD-BRL",{cache:"no-cache",signal:AbortSignal.timeout(5500)});
+      if(!r.ok)throw Error("Mercado indisponível");
+      const {USDBRL:m}=await r.json();
+      const timestamp=Number(m?.timestamp),valor=Number(m?.bid);
+      if(m?.code!=="USD"||m.codein!=="BRL"||!Number.isFinite(timestamp)||timestamp*1000>Date.now()+60000||Date.now()-timestamp*1000>7*86400000)throw Error("Mercado inválido");
+      const data=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(timestamp*1000));
+      const v={valor,data,timestamp,fonte:"AwesomeAPI · comercial (compra)",tipoCotacao:"mercado"};
+      if(!valida(v))throw Error("Mercado inválido");
+      return v;
+    };
+    const candidatos=(await Promise.allSettled([servidor(),comercialDireto(),diario()])).filter(x=>x.status==="fulfilled").map(x=>x.value);
+    candidatos.sort(compararFX);
     if(!candidatos.length)throw Error("Sem câmbio válido");
     return candidatos[0];
   }
@@ -3884,9 +3905,9 @@ async function mercadoWM(tipo,symbol=""){
 function atualizarFX(){
   if(pedindoFX)return pedindoFX;
   campoWM("fxBotao").disabled=true;
-  pedindoFX=mercadoWM("fx").then(({valor,data,fonte})=>{
-    if(cambioWM?.data && data<cambioWM.data){falhaFX=true;return}
-    cambioWM={valor,data,fonte};falhaFX=false;
+  pedindoFX=mercadoWM("fx").then(d=>{
+    if(cambioWM?.data && compararFX(cambioWM,d)<0){falhaFX=true;return}
+    cambioWM={valor:d.valor,data:d.data,fonte:d.fonte,tipoCotacao:tipoFX(d),timestamp:d.timestamp||null};falhaFX=false;
     armazenamentoCervi.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
   }).catch(()=>{falhaFX=true}).finally(()=>{
     pedindoFX=null;campoWM("fxBotao").disabled=false;if(!campoWM("viewReservas").hidden)renderizarReservas();apresentarTotal();atualizarRendaPassiva();
@@ -4189,4 +4210,5 @@ function guardarEventosFonte(a,d){
   }
   a.eventosFonte=Array.from(eventos.values());
 }
+
 
