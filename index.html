@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Cervi Capital · Planejamento Financeiro e Patrimonial · v1.9.40</title>
+  <title>Cervi Capital · Planejamento Financeiro e Patrimonial · v1.9.41</title>
   <link rel="stylesheet" href="style.css?v=1.9.36">
 <link rel="stylesheet" href="ir.css?v=1.9.36">
 </head>
@@ -28,7 +28,7 @@
 
       <div class="sidebar-footer">
         <small>Cervi Capital</small>
-        <span>Versão 1.9.40 · Patrimônio e proventos</span>
+        <span>Versão 1.9.41 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -319,7 +319,7 @@
             <div class="panel-header">
               <div>
                 <h3>Projeção de dividendos</h3>
-                <small>Renda mensal estimada com aportes e reinvestimento</small>
+                <small>Renda mensal estimada · com aportes e 100% dos proventos reinvestidos</small>
               </div>
               <select id="periodoProjecao" class="compact-select" aria-label="Período da projeção">
                 <option value="6">6 meses</option>
@@ -362,8 +362,8 @@
                 <input id="retornoAnualSim" type="number" min="-50" max="100" step="0.01" value="12">
               </label>
               <label>
-                <span>DY anual futuro (%) · opcional</span>
-                <input id="dyFuturoSim" type="number" min="0" max="30" step="0.01" placeholder="Usar DY atual">
+                <span>DY anual futuro (%) · cenário ajustável</span>
+                <input id="dyFuturoSim" type="number" min="0" max="30" step="0.01" placeholder="6 (padrão)" value="6">
               </label>
             </div>
 
@@ -385,6 +385,8 @@
             <div class="goal-values">
               <div><span>Patrimônio base da simulação</span><strong id="patrimonioBaseSim">—</strong></div>
               <div><span>DY consolidado atual</span><strong id="dyAtualSim">—</strong></div>
+              <div><span>DY futuro usado</span><strong id="dyFuturoResumo">6,00%</strong></div>
+              <div><span>Reinvestimento de proventos</span><strong>100%</strong></div>
               <div><span id="rendaHorizonteRotulo">Renda no fim do período</span><strong id="rendaHorizonteSim">—</strong></div>
               <div><span>Patrimônio no fim do período</span><strong id="patrimonioHorizonteSim">—</strong></div>
             </div>
@@ -397,7 +399,7 @@
             <div class="panel-header">
               <div>
                 <h3>Simulador de reinvestimento</h3>
-                <small>Renda mensal ao fim de cada ano · com e sem reinvestir</small>
+                <small>Renda mensal ao fim de cada ano · mesmas premissas do gráfico</small>
               </div>
             </div>
 
@@ -965,7 +967,7 @@
   <script src="relatorio.js?v=1.9.40"></script>
   <script src="bastter-ir.js?v=1.9.36"></script>
   <script src="referencia.js?v=1.9.36"></script>
-  <script src="app.js?v=1.9.40"></script>
+  <script src="app.js?v=1.9.41"></script>
 </body>
 </html>
 
