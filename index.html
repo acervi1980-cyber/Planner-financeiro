@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Cervi Capital · Planejamento Financeiro e Patrimonial · v1.9.42</title>
+  <title>Cervi Capital · Planejamento Financeiro e Patrimonial · v1.9.43</title>
   <link rel="stylesheet" href="style.css?v=1.9.36">
 <link rel="stylesheet" href="ir.css?v=1.9.36">
 </head>
@@ -28,7 +28,7 @@
 
       <div class="sidebar-footer">
         <small>Cervi Capital</small>
-        <span>Versão 1.9.42 · Patrimônio e proventos</span>
+        <span>Versão 1.9.43 · Patrimônio e proventos</span>
       </div>
     </aside>
 
@@ -293,7 +293,7 @@
         <section class="panel passive-brasil" aria-label="Indicadores de renda da carteira brasileira">
           <div class="panel-header">
             <div>
-              <h3>Renda Brasil</h3>
+              <h3>Indicadores atuais da carteira brasileira</h3>
               <small>Apenas ações brasileiras e FIIs · proventos de 12 meses ou DY manual</small>
             </div>
           </div>
@@ -364,21 +364,19 @@
               <label>
                 <span>Cenário de renda futura</span>
                 <select id="modoRendaSim" class="compact-select">
-                  <option value="personalizado">DY personalizado</option>
-                  <option value="atual">Manter distribuição atual</option>
-                  <option value="brasil">Migrar para renda no Brasil</option>
+                  <option value="personalizado">Renda sobre o patrimônio total · DY</option>
                   <option value="retirada">Retirada patrimonial · 4% a.a.</option>
                 </select>
               </label>
               <label>
-                <span>DY anual futuro (%) · personalizado</span>
-                <input id="dyFuturoSim" type="number" min="0" max="30" step="0.01" placeholder="6 (padrão)" value="6">
+                <span>DY anual da simulação (%) · editável</span>
+                <input id="dyFuturoSim" type="number" min="0" max="30" step="0.01" placeholder="7 (padrão)" value="7">
               </label>
             </div>
 
             <div class="goal-values">
               <div>
-                <span>Renda projetada hoje</span>
+                <span>Renda estimada da carteira hoje</span>
                 <strong id="rendaAtualMeta">R$ 0,00</strong>
               </div>
               <div>
@@ -393,8 +391,8 @@
             <strong class="goal-percent" id="percentualMeta">0,00% da meta atingida</strong>
             <div class="goal-values">
               <div><span>Patrimônio base da simulação</span><strong id="patrimonioBaseSim">—</strong></div>
-              <div><span>DY consolidado atual</span><strong id="dyAtualSim">—</strong></div>
-              <div><span id="rotuloDyFuturo">DY futuro usado</span><strong id="dyFuturoResumo">6,00%</strong></div>
+              <div><span>DY base da simulação</span><strong id="dyAtualSim">—</strong></div>
+              <div><span id="rotuloDyFuturo">DY futuro usado</span><strong id="dyFuturoResumo">7,00%</strong></div>
               <div><span>Reinvestimento de proventos</span><strong>100%</strong></div>
               <div><span id="rendaHorizonteRotulo">Renda no fim do período</span><strong id="rendaHorizonteSim">—</strong></div>
               <div><span>Patrimônio no fim do período</span><strong id="patrimonioHorizonteSim">—</strong></div>
@@ -402,8 +400,7 @@
             <p class="calculation-note" id="prazoMetaSim" role="status"></p>
             <h4>Comparativo ao fim do período · por mês</h4>
             <div class="goal-values">
-              <div><span>Distribuição atual</span><strong id="compararAtual">—</strong></div>
-              <div><span>Renda Brasil</span><strong id="compararBrasil">—</strong></div>
+              <div><span id="compararDyRotulo">Renda pelo DY de 7%</span><strong id="compararAtual">—</strong></div>
               <div><span>Retirada de 4%</span><strong id="compararRetirada">—</strong></div>
             </div>
           </article>
@@ -982,7 +979,7 @@
   <script src="relatorio.js?v=1.9.40"></script>
   <script src="bastter-ir.js?v=1.9.36"></script>
   <script src="referencia.js?v=1.9.36"></script>
-  <script src="app.js?v=1.9.42"></script>
+  <script src="app.js?v=1.9.43"></script>
 </body>
 </html>
 

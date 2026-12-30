@@ -2,8 +2,8 @@ const STORAGE_KEY = "planner";
 const THEME_KEY = "planner-theme";
 const BACKUP_VERSION = 5;
 const PASSIVE_SETTINGS_KEY = "planner-passive-settings";
-const DY_FUTURO_PADRAO = 6;
-const MODOS_RENDA = ["personalizado", "atual", "brasil", "retirada"];
+const DY_FUTURO_PADRAO = 7;
+const MODOS_RENDA = ["personalizado", "retirada"];
 const SUMMARY_CURRENCY_KEY = "planner-summary-currency";
 const MOVEMENT_CURRENCY_KEY = "planner-movement-currency";
 
@@ -1577,7 +1577,7 @@ function carregarConfiguracoesRenda() {
       aporteMensal: Math.max(0, numeroSeguro(dados.aporteMensal, 1000)),
       retornoAnual: Math.max(-50, Math.min(100, numeroSeguro(dados.retornoAnual ?? 12, 12))),
       modoRenda: MODOS_RENDA.includes(dados.modoRenda) ? dados.modoRenda : "personalizado",
-      dyFuturo: dados.dyFuturo == null || dados.dyFuturo === "" ? DY_FUTURO_PADRAO : Math.max(0, Math.min(30, numeroSeguro(dados.dyFuturo)))
+      dyFuturo: dados.dyFuturo == null || dados.dyFuturo === "" || (!dados.premissaV43 && Number(dados.dyFuturo) === 6) ? DY_FUTURO_PADRAO : Math.max(0, Math.min(30, numeroSeguro(dados.dyFuturo)))
     };
   } catch (erro) {
     console.error("Não foi possível carregar as configurações de renda:", erro);
@@ -1587,6 +1587,7 @@ function carregarConfiguracoesRenda() {
 
 function salvarConfiguracoesRenda() {
   passiveSettings = {
+    premissaV43: true,
     metaMensal: Math.max(0, numeroSeguro(metaRendaMensal.value)),
     aporteMensal: Math.max(0, numeroSeguro(aporteMensal.value)),
     retornoAnual: lerTaxaSimulacao("retornoAnualSim", passiveSettings.retornoAnual ?? 12, -50, 100),
@@ -1788,12 +1789,10 @@ function premissasRenda(grupo, config = passiveSettings) {
   const dyAtual = Math.max(0, grupo.taxaMensal * 1200);
   const personalizado = Math.max(0, Math.min(30, numeroSeguro(config.dyFuturo ?? DY_FUTURO_PADRAO, DY_FUTURO_PADRAO)));
   const modo = MODOS_RENDA.includes(config.modoRenda) ? config.modoRenda : "personalizado";
-  const brasilDisponivel = Number.isFinite(config.dyBrasil) && config.dyBrasil >= 0;
-  const dyAnual = modo === "atual" ? dyAtual : modo === "retirada" ? 4 :
-    modo === "brasil" && brasilDisponivel ? config.dyBrasil : personalizado;
+  const dyAnual = modo === "retirada" ? 4 : personalizado;
   const taxaTotal = Math.pow(1 + retornoAnual / 100, 1 / 12) - 1;
   const taxaRenda = dyAnual / 1200;
-  return { retornoAnual, dyAtual, dyAnual, taxaTotal, taxaRenda, modo, brasilDisponivel };
+  return { retornoAnual, dyAtual, dyAnual, taxaTotal, taxaRenda, modo, personalizado };
 }
 function projetarSerieRenda(grupo, meses, aporte = 0, reinvestir = true, config = passiveSettings) {
   const {taxaTotal, taxaRenda, dyAtual} = premissasRenda(grupo, config);
@@ -1818,8 +1817,6 @@ function rotuloPeriodoRenda(meses) {
 }
 function atualizarCenarioRenda(grupo, config = passiveSettings) {
   const meses = periodoRendaSelecionado();
-  const brasil = indicadoresRendaBrasil(ativos).dy;
-  config = {...config, dyBrasil: brasil.valor};
   const serie = projetarSerieRenda(grupo, 120, config.aporteMensal, true, config);
   const sem = projetarSerieRenda(grupo, 120, config.aporteMensal, false, config);
   const p = premissasRenda(grupo, config);
@@ -1827,20 +1824,20 @@ function atualizarCenarioRenda(grupo, config = passiveSettings) {
   renderizarSimulacaoReinvestimento(grupo, serie, sem);
   const set = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent=txt; };
   set("patrimonioBaseSim", formatarMoeda(grupo.mercado, "BRL"));
-  set("dyAtualSim", formatarPercentual(p.dyAtual));
+  set("dyAtualSim", formatarPercentual(p.personalizado));
   set("dyFuturoResumo", formatarPercentual(p.dyAnual));
   const retirada = p.modo === "retirada";
   set("tituloProjecaoRenda", retirada ? "Projeção de retirada patrimonial" : "Projeção de dividendos");
   set("rotuloDyFuturo", retirada ? "Taxa inicial de retirada" : "DY futuro usado");
   const campoDY = document.getElementById("dyFuturoSim");
   if (campoDY) {
-    const editavel = p.modo === "personalizado" || (p.modo === "brasil" && !p.brasilDisponivel);
+    const editavel = true;
     campoDY.disabled = !editavel;
     campoDY.parentElement.style.display = editavel ? "" : "none";
   }
   const saldo = serie[meses].patrimonio;
-  set("compararAtual", formatarMoeda(saldo * p.dyAtual / 1200, "BRL"));
-  set("compararBrasil", p.brasilDisponivel ? formatarMoeda(saldo * config.dyBrasil / 1200, "BRL") : "Sem base");
+  set("compararDyRotulo", "Renda pelo DY de " + formatarPercentual(p.personalizado));
+  set("compararAtual", formatarMoeda(saldo * p.personalizado / 1200, "BRL"));
   set("compararRetirada", formatarMoeda(saldo * 0.04 / 12, "BRL"));
   set("rendaHorizonteRotulo", (retirada ? "Retirada inicial após " : "Renda após ") + rotuloPeriodoRenda(meses));
   set("rendaHorizonteSim", formatarMoeda(serie[meses].renda, "BRL"));
@@ -1848,18 +1845,15 @@ function atualizarCenarioRenda(grupo, config = passiveSettings) {
   const meta = Math.max(0, numeroSeguro(config.metaMensal));
   const atingiu = meta > 0 ? serie.slice(1).find(x=>x.renda>=meta) : null;
   set("prazoMetaSim", !meta ? "Defina uma meta mensal." :
-    grupo.mensal >= meta ? "A renda estimada atual já alcança a meta." :
+    serie[0].renda >= meta ? "Meta já alcançada na hipótese de renda sobre o patrimônio de hoje." :
     atingiu ? "Meta no cenário: " + rotuloPeriodoRenda(atingiu.mes) + " (" + atingiu.mes + " meses)." :
     "Meta não alcançada no cenário em 10 anos.");
   const descricao = retirada
     ? "Retirada inicial de 4% ao ano sobre o patrimônio projetado (inclui dividendos e eventuais vendas; não é uma simulação de sustentabilidade ou de reajustes futuros)."
-    : p.modo === "brasil" && p.brasilDisponivel
-      ? "Hipótese de realocação integral para ações brasileiras e FIIs ao fim da acumulação, com DY de " + formatarPercentual(p.dyAnual) + " ao ano, baseado na carteira Brasil" + (brasil.parcial ? " (base parcial)." : ".")
-      : p.modo === "brasil" ? "DY Brasil indisponível: usando provisoriamente o cenário personalizado de " + formatarPercentual(p.dyAnual) + "."
-      : "DY futuro de " + formatarPercentual(p.dyAnual) + " ao ano" + (p.modo === "atual" ? " (DY consolidado atual)." : " (personalizado).");
+    : "DY de " + formatarPercentual(p.dyAnual) + " ao ano sobre todo o patrimônio projetado, supondo realocação para ativos de renda ao fim da acumulação." ;
   set("notaCenarioRenda", "Retorno total nominal de " + formatarPercentual(p.retornoAnual) +
     " ao ano, com 100% dos proventos reinvestidos na acumulação. " + descricao +
-    " Na comparação sem reinvestir, desconta-se o DY consolidado atual do retorno mensal. Aportes no fim do mês, câmbio constante; sem inflação, impostos ou custos de migração. Estimativa, não garantia; bases de cotações ou proventos podem ser parciais.");
+    " Na comparação sem reinvestir, desconta-se o DY efetivo estimado da carteira de hoje do retorno mensal, durante a acumulação. Aportes no fim do mês, câmbio constante; sem inflação, impostos ou custos de migração. Estimativa, não garantia; bases de cotações ou proventos podem ser parciais.");
 }
 function renderizarGraficoProjecao(serie, meses) {
   // Até um ano, exibir mês a mês. Em horizontes maiores, mostrar os pontos anuais.
