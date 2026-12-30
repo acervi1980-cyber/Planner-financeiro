@@ -17,11 +17,35 @@
       <p>Planejamento Financeiro e Patrimonial</p>
       <h1 id="cloudTitle">Acesse sua carteira</h1>
       <form id="cloudLogin">
-        <label for="cloudEmail">E-mail</label><input id="cloudEmail" type="email" autocomplete="username" required>
-        <label for="cloudPassword">Senha</label><input id="cloudPassword" type="password" autocomplete="current-password" required minlength="8">
+        <label for="cloudEmail">E-mail</label><input id="cloudEmail" name="username" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="cloudPassword">Senha</label><input id="cloudPassword" name="password" type="password" autocomplete="current-password" required minlength="8">
+        <label for="cloudRememberEmail" style="display:flex;align-items:center;gap:8px;margin:8px 0 14px;cursor:pointer"><input id="cloudRememberEmail" type="checkbox" style="width:18px;height:18px;padding:0;margin:0;flex:none;accent-color:#e1bc70">Lembrar meu e-mail neste aparelho</label>
         <button type="submit">Entrar</button>
         <button type="button" id="cloudRecover" class="cloud-secondary">Esqueci minha senha</button>
       </form>
+      <script>
+      (() => {
+        const login = document.getElementById('cloudLogin');
+        const email = document.getElementById('cloudEmail');
+        const remember = document.getElementById('cloudRememberEmail');
+        const key = 'cervi.owner.rememberedEmail';
+        try {
+          const saved = localStorage.getItem(key);
+          if (saved) { email.value = saved; remember.checked = true; }
+        } catch (_) {}
+        const savePreference = () => {
+          try {
+            if (remember.checked && email.value.trim() && email.validity.valid) {
+              localStorage.setItem(key, email.value.trim());
+            } else {
+              localStorage.removeItem(key);
+            }
+          } catch (_) {}
+        };
+        remember.addEventListener('change', savePreference);
+        login.addEventListener('submit', savePreference, true);
+      })();
+      </script>
       <form id="cloudSetPassword" hidden>
         <label for="cloudNewPassword">Crie uma senha (mínimo 12 caracteres)</label><input id="cloudNewPassword" type="password" autocomplete="new-password" required minlength="12">
         <button type="submit">Salvar senha e entrar</button>
