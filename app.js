@@ -3,6 +3,7 @@ const THEME_KEY = "planner-theme";
 const BACKUP_VERSION = 5;
 const PASSIVE_SETTINGS_KEY = "planner-passive-settings";
 const DY_FUTURO_PADRAO = 6;
+const MODOS_RENDA = ["personalizado", "atual", "brasil", "retirada"];
 const SUMMARY_CURRENCY_KEY = "planner-summary-currency";
 const MOVEMENT_CURRENCY_KEY = "planner-movement-currency";
 
@@ -1575,11 +1576,12 @@ function carregarConfiguracoesRenda() {
       metaMensal: numeroSeguro(dados.metaMensal, 10000),
       aporteMensal: Math.max(0, numeroSeguro(dados.aporteMensal, 1000)),
       retornoAnual: Math.max(-50, Math.min(100, numeroSeguro(dados.retornoAnual ?? 12, 12))),
+      modoRenda: MODOS_RENDA.includes(dados.modoRenda) ? dados.modoRenda : "personalizado",
       dyFuturo: dados.dyFuturo == null || dados.dyFuturo === "" ? DY_FUTURO_PADRAO : Math.max(0, Math.min(30, numeroSeguro(dados.dyFuturo)))
     };
   } catch (erro) {
     console.error("Não foi possível carregar as configurações de renda:", erro);
-    return { metaMensal: 10000, aporteMensal: 1000, retornoAnual: 12, dyFuturo: DY_FUTURO_PADRAO };
+    return { metaMensal: 10000, aporteMensal: 1000, retornoAnual: 12, modoRenda: "personalizado", dyFuturo: DY_FUTURO_PADRAO };
   }
 }
 
@@ -1588,6 +1590,7 @@ function salvarConfiguracoesRenda() {
     metaMensal: Math.max(0, numeroSeguro(metaRendaMensal.value)),
     aporteMensal: Math.max(0, numeroSeguro(aporteMensal.value)),
     retornoAnual: lerTaxaSimulacao("retornoAnualSim", passiveSettings.retornoAnual ?? 12, -50, 100),
+    modoRenda: document.getElementById("modoRendaSim")?.value || "personalizado",
     dyFuturo: lerTaxaSimulacao("dyFuturoSim", DY_FUTURO_PADRAO, 0, 30)
   };
   localStorage.setItem(PASSIVE_SETTINGS_KEY, JSON.stringify(passiveSettings));
@@ -1730,6 +1733,8 @@ function atualizarRendaPassiva() {
   const campoDY = document.getElementById("dyFuturoSim");
   if (campoRetorno) campoRetorno.value = passiveSettings.retornoAnual ?? 12;
   if (campoDY) campoDY.value = passiveSettings.dyFuturo ?? DY_FUTURO_PADRAO;
+  const campoModo = document.getElementById("modoRendaSim");
+  if (campoModo) campoModo.value = passiveSettings.modoRenda || "personalizado";
   metaMensalResumo.textContent = formatarMoeda(passiveSettings.metaMensal, "BRL");
 
   const meta = passiveSettings.metaMensal;
@@ -1781,15 +1786,20 @@ function lerTaxaSimulacao(id, padrao, minimo, maximo) {
 function premissasRenda(grupo, config = passiveSettings) {
   const retornoAnual = Math.max(-50, Math.min(100, numeroSeguro(config.retornoAnual ?? 12, 12)));
   const dyAtual = Math.max(0, grupo.taxaMensal * 1200);
-  const dyAnual = Math.max(0, Math.min(30, numeroSeguro(config.dyFuturo ?? DY_FUTURO_PADRAO, DY_FUTURO_PADRAO)));
+  const personalizado = Math.max(0, Math.min(30, numeroSeguro(config.dyFuturo ?? DY_FUTURO_PADRAO, DY_FUTURO_PADRAO)));
+  const modo = MODOS_RENDA.includes(config.modoRenda) ? config.modoRenda : "personalizado";
+  const brasilDisponivel = Number.isFinite(config.dyBrasil) && config.dyBrasil >= 0;
+  const dyAnual = modo === "atual" ? dyAtual : modo === "retirada" ? 4 :
+    modo === "brasil" && brasilDisponivel ? config.dyBrasil : personalizado;
   const taxaTotal = Math.pow(1 + retornoAnual / 100, 1 / 12) - 1;
   const taxaRenda = dyAnual / 1200;
-  return { retornoAnual, dyAtual, dyAnual, taxaTotal, taxaRenda };
+  return { retornoAnual, dyAtual, dyAnual, taxaTotal, taxaRenda, modo, brasilDisponivel };
 }
 function projetarSerieRenda(grupo, meses, aporte = 0, reinvestir = true, config = passiveSettings) {
-  const {taxaTotal, taxaRenda} = premissasRenda(grupo, config);
+  const {taxaTotal, taxaRenda, dyAtual} = premissasRenda(grupo, config);
   let patrimonio = Math.max(0, numeroSeguro(grupo.mercado));
-  const taxa = reinvestir ? taxaTotal : taxaTotal - taxaRenda;
+  // Sem reinvestir: retirar apenas os dividendos estimados da carteira atual durante a acumulação.
+  const taxa = reinvestir ? taxaTotal : taxaTotal - dyAtual / 1200;
   const serie = [{mes:0, patrimonio, renda: patrimonio * taxaRenda}];
   for (let mes = 1; mes <= meses; mes++) {
     // Aporte ao final do mês; renda projetada sobre o saldo após o aporte.
@@ -1808,6 +1818,8 @@ function rotuloPeriodoRenda(meses) {
 }
 function atualizarCenarioRenda(grupo, config = passiveSettings) {
   const meses = periodoRendaSelecionado();
+  const brasil = indicadoresRendaBrasil(ativos).dy;
+  config = {...config, dyBrasil: brasil.valor};
   const serie = projetarSerieRenda(grupo, 120, config.aporteMensal, true, config);
   const sem = projetarSerieRenda(grupo, 120, config.aporteMensal, false, config);
   const p = premissasRenda(grupo, config);
@@ -1817,7 +1829,20 @@ function atualizarCenarioRenda(grupo, config = passiveSettings) {
   set("patrimonioBaseSim", formatarMoeda(grupo.mercado, "BRL"));
   set("dyAtualSim", formatarPercentual(p.dyAtual));
   set("dyFuturoResumo", formatarPercentual(p.dyAnual));
-  set("rendaHorizonteRotulo", "Renda após " + rotuloPeriodoRenda(meses));
+  const retirada = p.modo === "retirada";
+  set("tituloProjecaoRenda", retirada ? "Projeção de retirada patrimonial" : "Projeção de dividendos");
+  set("rotuloDyFuturo", retirada ? "Taxa inicial de retirada" : "DY futuro usado");
+  const campoDY = document.getElementById("dyFuturoSim");
+  if (campoDY) {
+    const editavel = p.modo === "personalizado" || (p.modo === "brasil" && !p.brasilDisponivel);
+    campoDY.disabled = !editavel;
+    campoDY.parentElement.style.display = editavel ? "" : "none";
+  }
+  const saldo = serie[meses].patrimonio;
+  set("compararAtual", formatarMoeda(saldo * p.dyAtual / 1200, "BRL"));
+  set("compararBrasil", p.brasilDisponivel ? formatarMoeda(saldo * config.dyBrasil / 1200, "BRL") : "Sem base");
+  set("compararRetirada", formatarMoeda(saldo * 0.04 / 12, "BRL"));
+  set("rendaHorizonteRotulo", (retirada ? "Retirada inicial após " : "Renda após ") + rotuloPeriodoRenda(meses));
   set("rendaHorizonteSim", formatarMoeda(serie[meses].renda, "BRL"));
   set("patrimonioHorizonteSim", formatarMoeda(serie[meses].patrimonio, "BRL"));
   const meta = Math.max(0, numeroSeguro(config.metaMensal));
@@ -1826,9 +1851,15 @@ function atualizarCenarioRenda(grupo, config = passiveSettings) {
     grupo.mensal >= meta ? "A renda estimada atual já alcança a meta." :
     atingiu ? "Meta no cenário: " + rotuloPeriodoRenda(atingiu.mes) + " (" + atingiu.mes + " meses)." :
     "Meta não alcançada no cenário em 10 anos.");
-  set("notaCenarioRenda", "Cenário nominal: retorno total de " + formatarPercentual(p.retornoAnual) +
-    " ao ano (proventos integralmente reinvestidos); DY futuro de " + formatarPercentual(p.dyAnual) +
-    " ao ano (cenário ajustável, não altera a renda atual). O gráfico e a coluna com reinvestimento usam a mesma série. Aportes no fim do mês, câmbio constante; sem inflação, impostos ou taxas. Base consolidada disponível; cotações ou proventos ausentes podem tornar a projeção parcial. Não é garantia de rendimento.");
+  const descricao = retirada
+    ? "Retirada inicial de 4% ao ano sobre o patrimônio projetado (inclui dividendos e eventuais vendas; não é uma simulação de sustentabilidade ou de reajustes futuros)."
+    : p.modo === "brasil" && p.brasilDisponivel
+      ? "Hipótese de realocação integral para ações brasileiras e FIIs ao fim da acumulação, com DY de " + formatarPercentual(p.dyAnual) + " ao ano, baseado na carteira Brasil" + (brasil.parcial ? " (base parcial)." : ".")
+      : p.modo === "brasil" ? "DY Brasil indisponível: usando provisoriamente o cenário personalizado de " + formatarPercentual(p.dyAnual) + "."
+      : "DY futuro de " + formatarPercentual(p.dyAnual) + " ao ano" + (p.modo === "atual" ? " (DY consolidado atual)." : " (personalizado).");
+  set("notaCenarioRenda", "Retorno total nominal de " + formatarPercentual(p.retornoAnual) +
+    " ao ano, com 100% dos proventos reinvestidos na acumulação. " + descricao +
+    " Na comparação sem reinvestir, desconta-se o DY consolidado atual do retorno mensal. Aportes no fim do mês, câmbio constante; sem inflação, impostos ou custos de migração. Estimativa, não garantia; bases de cotações ou proventos podem ser parciais.");
 }
 function renderizarGraficoProjecao(serie, meses) {
   // Até um ano, exibir mês a mês. Em horizontes maiores, mostrar os pontos anuais.
@@ -3179,7 +3210,7 @@ document.querySelectorAll('.menu a[aria-disabled="true"]').forEach((link) => {
 
 metaRendaMensal.addEventListener("change", salvarConfiguracoesRenda);
 aporteMensal.addEventListener("change", salvarConfiguracoesRenda);
-for (const id of ["retornoAnualSim", "dyFuturoSim"]) {
+for (const id of ["retornoAnualSim", "dyFuturoSim", "modoRendaSim"]) {
   document.getElementById(id)?.addEventListener("change", salvarConfiguracoesRenda);
 }
 for (const id of ["aporteMensal", "retornoAnualSim", "dyFuturoSim", "metaRendaMensal"]) {
@@ -3190,7 +3221,8 @@ for (const id of ["aporteMensal", "retornoAnualSim", "dyFuturoSim", "metaRendaMe
       aporteMensal: Math.max(0, numeroSeguro(aporteMensal.value)),
       metaMensal: Math.max(0, numeroSeguro(metaRendaMensal.value)),
       retornoAnual: lerTaxaSimulacao("retornoAnualSim", passiveSettings.retornoAnual ?? 12, -50, 100),
-      dyFuturo: lerTaxaSimulacao("dyFuturoSim", DY_FUTURO_PADRAO, 0, 30) };
+      modoRenda: document.getElementById("modoRendaSim")?.value || "personalizado",
+    dyFuturo: lerTaxaSimulacao("dyFuturoSim", DY_FUTURO_PADRAO, 0, 30) };
     atualizarCenarioRenda(consolidarRendaPassiva(obterDadosRendaPassiva(), cambioWM?.valor), config);
   });
 }
