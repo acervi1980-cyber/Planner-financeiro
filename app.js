@@ -1,3 +1,4 @@
+const armazenamentoCervi = window.cerviStorage || window.localStorage;
 const STORAGE_KEY = "planner";
 const THEME_KEY = "planner-theme";
 const BACKUP_VERSION = 5;
@@ -183,9 +184,9 @@ const CHAVE_ANTERIOR="planner-pre-1.9.20";
 let ultimaGravacao=null;
 let leituraSegura=true;
 let ativos = carregarAtivos();
-let serieMercado=serieValida(JSON.parse(localStorage.getItem("planner-serie-v1")||"[]"));
+let serieMercado=serieValida(JSON.parse(armazenamentoCervi.getItem("planner-serie-v1")||"[]"));
 let serieImportacao=[];
-let referencia=localStorage.getItem("planner-ref")||"",refPendente="";
+let referencia=armazenamentoCervi.getItem("planner-ref")||"",refPendente="";
 try{if(referencia)lerHistoricoReferencias(referencia)}catch{referencia=""}
 let ativoEmEdicaoId = null;
 let ativoParaExcluirId = null;
@@ -194,8 +195,8 @@ let ordenacao = { campo: "t", direcao: "asc" };
 let toastTimeout = null;
 let passiveSettings = carregarConfiguracoesRenda();
 let ativoNoDrawerId = null;
-let moedaResumo = localStorage.getItem(SUMMARY_CURRENCY_KEY) === "USD" ? "USD" : "BRL";
-let moedaMovimentacoes = localStorage.getItem(MOVEMENT_CURRENCY_KEY) === "USD" ? "USD" : "BRL";
+let moedaResumo = armazenamentoCervi.getItem(SUMMARY_CURRENCY_KEY) === "USD" ? "USD" : "BRL";
+let moedaMovimentacoes = armazenamentoCervi.getItem(MOVEMENT_CURRENCY_KEY) === "USD" ? "USD" : "BRL";
 
 function criarId() {
   if (window.crypto?.randomUUID) {
@@ -419,14 +420,14 @@ function migrarHistoricoInicial(lista) {
 
 function carregarAtivos() {
   try {
-    ultimaGravacao=localStorage.getItem(STORAGE_KEY);
+    ultimaGravacao=armazenamentoCervi.getItem(STORAGE_KEY);
     const dados = JSON.parse(ultimaGravacao || "[]");
 
     if (!Array.isArray(dados)||dados.some(a=>!a || !(a.t || a.ticker))) throw Error("Backup inválido");
-    if (dados.length && !localStorage.getItem(CHAVE_ANTERIOR)) {
+    if (dados.length && !armazenamentoCervi.getItem(CHAVE_ANTERIOR)) {
       const anterior=JSON.stringify({app:"Planner Financeiro",versao:5,exportadoEm:new Date().toISOString(),ativos:dados});
-      localStorage.setItem(CHAVE_ANTERIOR,anterior);
-      if(localStorage.getItem(CHAVE_ANTERIOR)!==anterior) throw Error("Falha na cópia de segurança");
+      armazenamentoCervi.setItem(CHAVE_ANTERIOR,anterior);
+      if(armazenamentoCervi.getItem(CHAVE_ANTERIOR)!==anterior) throw Error("Falha na cópia de segurança");
     }
 
     return dados.length ? prepararCarteira(dados) : [];
@@ -499,14 +500,14 @@ function escaparHtml(valor) {
 }
 
 function salvarLocalmente() {
-  if(!leituraSegura || localStorage.getItem(STORAGE_KEY)!==ultimaGravacao){
+  if(!leituraSegura || armazenamentoCervi.getItem(STORAGE_KEY)!==ultimaGravacao){
     if(leituraSegura)window.alert("A carteira mudou em outra aba. Recarregue a página antes de editar.");
     leituraSegura=false;
     throw Error("Carteira alterada externamente");
   }
   const dados=JSON.stringify(ativos);
   if(dados===ultimaGravacao)return;
-  localStorage.setItem(STORAGE_KEY,dados);
+  armazenamentoCervi.setItem(STORAGE_KEY,dados);
   ultimaGravacao=dados;
 }
 
@@ -1419,11 +1420,11 @@ function exportarBackup() {
   baixarCarteira(JSON.stringify(backup,null,2),"planner-backup");
 }
 const preImportacao=document.getElementById("preImportacao");
-preImportacao.hidden=!localStorage.getItem("planner-pre-importacao");
-preImportacao.onclick=()=>baixarCarteira(localStorage.getItem("planner-pre-importacao"),"planner-pre-importacao");
+preImportacao.hidden=!armazenamentoCervi.getItem("planner-pre-importacao");
+preImportacao.onclick=()=>baixarCarteira(armazenamentoCervi.getItem("planner-pre-importacao"),"planner-pre-importacao");
 const btnAnterior=document.getElementById("backupAnterior");
-btnAnterior.hidden=!localStorage.getItem(CHAVE_ANTERIOR);
-btnAnterior.onclick=()=>baixarCarteira(localStorage.getItem(CHAVE_ANTERIOR),"planner-anterior");
+btnAnterior.hidden=!armazenamentoCervi.getItem(CHAVE_ANTERIOR);
+btnAnterior.onclick=()=>baixarCarteira(armazenamentoCervi.getItem(CHAVE_ANTERIOR),"planner-anterior");
 function baixarCarteira(conteudo,prefixo){
   if(!conteudo)return;
   const blob = new Blob([conteudo], {
@@ -1528,23 +1529,23 @@ function confirmarImportacao() {
   try {
     if (antes.length) {
       const copia = JSON.stringify({ativos:antes,versao:BACKUP_VERSION,referencia,serieMercado});
-      localStorage.setItem("planner-pre-importacao",copia);
-      if(localStorage.getItem("planner-pre-importacao")!==copia) throw Error();
+      armazenamentoCervi.setItem("planner-pre-importacao",copia);
+      if(armazenamentoCervi.getItem("planner-pre-importacao")!==copia) throw Error();
     }
     ativos = dadosImportacaoPendentes;
-    if(localStorage.getItem(STORAGE_KEY)!==ultimaGravacao)throw Error();
-    if((localStorage.getItem("planner-ref")||"")!==referencia)throw Error();
-    localStorage.setItem("planner-ref",refPendente);
-    localStorage.setItem("planner-serie-v1",JSON.stringify(serieImportacao));
+    if(armazenamentoCervi.getItem(STORAGE_KEY)!==ultimaGravacao)throw Error();
+    if((armazenamentoCervi.getItem("planner-ref")||"")!==referencia)throw Error();
+    armazenamentoCervi.setItem("planner-ref",refPendente);
+    armazenamentoCervi.setItem("planner-serie-v1",JSON.stringify(serieImportacao));
     salvarLocalmente();
   } catch {
     ativos = antes;
-    if(localStorage.getItem(STORAGE_KEY)===ultimaGravacao&&localStorage.getItem("planner-ref")===refPendente)localStorage.setItem("planner-ref",referencia);
-    if(localStorage.getItem(STORAGE_KEY)===ultimaGravacao)localStorage.setItem("planner-serie-v1",JSON.stringify(serieMercado));
+    if(armazenamentoCervi.getItem(STORAGE_KEY)===ultimaGravacao&&armazenamentoCervi.getItem("planner-ref")===refPendente)armazenamentoCervi.setItem("planner-ref",referencia);
+    if(armazenamentoCervi.getItem(STORAGE_KEY)===ultimaGravacao)armazenamentoCervi.setItem("planner-serie-v1",JSON.stringify(serieMercado));
     window.alert("Importação cancelada. Confira o espaço disponível e recarregue a página.");
     return;
   }
-  localStorage.removeItem(QUOTES_STATUS_KEY);
+  armazenamentoCervi.removeItem(QUOTES_STATUS_KEY);
   location.reload();
 }
 
@@ -1559,11 +1560,11 @@ function aplicarTema(tema) {
   btnTema.setAttribute("aria-pressed", String(temaEscuro));
   iconeTema.textContent = temaEscuro ? "☀" : "☾";
   textoTema.textContent = temaEscuro ? "Modo claro" : "Modo escuro";
-  localStorage.setItem(THEME_KEY, temaEscuro ? "dark" : "light");
+  armazenamentoCervi.setItem(THEME_KEY, temaEscuro ? "dark" : "light");
 }
 
 function inicializarTema() {
-  const temaSalvo = localStorage.getItem(THEME_KEY);
+  const temaSalvo = armazenamentoCervi.getItem(THEME_KEY);
   const prefereEscuro = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   aplicarTema(temaSalvo || (prefereEscuro ? "dark" : "light"));
 }
@@ -1571,7 +1572,7 @@ function inicializarTema() {
 
 function carregarConfiguracoesRenda() {
   try {
-    const dados = JSON.parse(localStorage.getItem(PASSIVE_SETTINGS_KEY) || "{}");
+    const dados = JSON.parse(armazenamentoCervi.getItem(PASSIVE_SETTINGS_KEY) || "{}");
     return {
       metaMensal: numeroSeguro(dados.metaMensal, 10000),
       aporteMensal: Math.max(0, numeroSeguro(dados.aporteMensal, 1000)),
@@ -1594,7 +1595,7 @@ function salvarConfiguracoesRenda() {
     modoRenda: document.getElementById("modoRendaSim")?.value || "personalizado",
     dyFuturo: lerTaxaSimulacao("dyFuturoSim", DY_FUTURO_PADRAO, 0, 30)
   };
-  localStorage.setItem(PASSIVE_SETTINGS_KEY, JSON.stringify(passiveSettings));
+  armazenamentoCervi.setItem(PASSIVE_SETTINGS_KEY, JSON.stringify(passiveSettings));
   atualizarRendaPassiva();
 }
 
@@ -2929,8 +2930,8 @@ function carregarStatusCotacoes() {
 
   try {
     // Remove o token antigo que a v1.9.7 guardava no navegador.
-    localStorage.removeItem("planner-brapi-token");
-    ultimaVerificacao = localStorage.getItem(QUOTES_STATUS_KEY) || "";
+    armazenamentoCervi.removeItem("planner-brapi-token");
+    ultimaVerificacao = armazenamentoCervi.getItem(QUOTES_STATUS_KEY) || "";
   } catch (erro) {
     console.warn("Não foi possível ler o status das cotações.", erro);
   }
@@ -3083,10 +3084,10 @@ async function atualizarCotacoes() {
   const totalAtualizados = atualizadosB3 + atualizadosInternacionais + atualizadosBTC;
   if (totalAtualizados > 0) {
     const agora = new Date().toISOString();
-    localStorage.setItem(QUOTES_STATUS_KEY, agora);
+    armazenamentoCervi.setItem(QUOTES_STATUS_KEY, agora);
     if([...ativosB3,...ativosInternacionais,...reservas].every(a=>ativos.includes(a))){
       serieMercado=registrarMercado(serieMercado,ativos,diaBrasil(),taxaReferencia(cambioWM,falhaFX,diaBrasil()));
-      localStorage.setItem("planner-serie-v1",JSON.stringify(serieMercado));
+      armazenamentoCervi.setItem("planner-serie-v1",JSON.stringify(serieMercado));
     }
     atualizar();
     quotesStatusPanel.classList.remove("is-loading", "is-error");
@@ -3121,7 +3122,7 @@ async function atualizarCotacoes() {
 
 function ultimaCotacaoAindaRecente() {
   try {
-    const ultima = localStorage.getItem(QUOTES_STATUS_KEY);
+    const ultima = armazenamentoCervi.getItem(QUOTES_STATUS_KEY);
     if (!ultima) return false;
     const tempo = new Date(ultima).getTime();
     return Number.isFinite(tempo) && (Date.now() - tempo) < BRAPI_AUTO_FRESHNESS_MS;
@@ -3275,7 +3276,7 @@ tabela.addEventListener("keydown", (evento) => {
 summaryCurrencyButtons.forEach((botao) => {
   botao.addEventListener("click", () => {
     moedaResumo = botao.dataset.summaryCurrency === "USD" ? "USD" : "BRL";
-    localStorage.setItem(SUMMARY_CURRENCY_KEY, moedaResumo);
+    armazenamentoCervi.setItem(SUMMARY_CURRENCY_KEY, moedaResumo);
     atualizar();
   });
 });
@@ -3327,7 +3328,7 @@ filtroTipoMovimentacao.addEventListener("change", atualizarMovimentacoes);
 movementCurrencyButtons.forEach((botao) => {
   botao.addEventListener("click", () => {
     moedaMovimentacoes = botao.dataset.movementCurrency === "USD" ? "USD" : "BRL";
-    localStorage.setItem(MOVEMENT_CURRENCY_KEY, moedaMovimentacoes);
+    armazenamentoCervi.setItem(MOVEMENT_CURRENCY_KEY, moedaMovimentacoes);
     atualizarMovimentacoes();
   });
 });
@@ -3606,7 +3607,7 @@ const campoWM=id=>document.getElementById(id);
 const dinheiroWM=(v,m="BRL")=>v==null?"—":formatarMoeda(v,m);
 const paletaWM=["#27aa82","#e5b54a","#6097d2","#a18cd5","#de8061","#65c3c8","#98ae66"];
 let cambioWM=null, falhaFX=false, mesWM="", pedindoFX;
-try{cambioWM=JSON.parse(localStorage.getItem("planner-usdbrl-v1"))}catch{}
+try{cambioWM=JSON.parse(armazenamentoCervi.getItem("planner-usdbrl-v1"))}catch{}
 const META_CLASSE_KEY="planner-metas-classe-v1";
 const classesComOutros=[...CLASSES_PAINEL,["Outros","classe:Outros"]];
 function normalizarMetasClasse(salvas){
@@ -3623,7 +3624,7 @@ function normalizarMetasClasse(salvas){
   return resultado;
 }
 let metasClasse={};
-try{metasClasse=normalizarMetasClasse(JSON.parse(localStorage.getItem(META_CLASSE_KEY)||"{}"))}catch{}
+try{metasClasse=normalizarMetasClasse(JSON.parse(armazenamentoCervi.getItem(META_CLASSE_KEY)||"{}"))}catch{}
 function calcularClassesPainel(lista,fx){
   const mapa=new Map(classesComOutros.map(([nome])=>[nome,{br:0,usd:0,n:0,sem:0}]));
   for(const a of lista.filter(a=>a.q>0)){
@@ -3808,7 +3809,7 @@ campoWM("editarMetasClasse").onclick=()=>{
 campoWM("cancelarMetasClasse").onclick=()=>campoWM("metasClasseDialog").close();
 function persistirMetasClasse(novas){
   try{
-    localStorage.setItem(META_CLASSE_KEY,JSON.stringify(novas));metasClasse=novas;
+    armazenamentoCervi.setItem(META_CLASSE_KEY,JSON.stringify(novas));metasClasse=novas;
     campoWM("metasClasseDialog").close();apresentarTotal();
   }catch{campoWM("metasClasseStatus").textContent="Não foi possível salvar as metas neste navegador."}
 }
@@ -3886,7 +3887,7 @@ function atualizarFX(){
   pedindoFX=mercadoWM("fx").then(({valor,data,fonte})=>{
     if(cambioWM?.data && data<cambioWM.data){falhaFX=true;return}
     cambioWM={valor,data,fonte};falhaFX=false;
-    localStorage.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
+    armazenamentoCervi.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
   }).catch(()=>{falhaFX=true}).finally(()=>{
     pedindoFX=null;campoWM("fxBotao").disabled=false;if(!campoWM("viewReservas").hidden)renderizarReservas();apresentarTotal();atualizarRendaPassiva();
   });
@@ -3990,7 +3991,7 @@ campoWM("eventoForm").onsubmit=ev=>{
     if((tipo==="Desdobramento"&&depois<=antes)||(tipo==="Grupamento"&&depois>=antes))throw Error("Confira a proporção do evento.");
     const novo=Patrimonio.ajuste(a,{tipo,antes,depois,data:campoWM("diaEvento").value,modo:campoWM("modoEvento").value,bonus:campoWM("bonusEvento").valueAsNumber,pm:campoWM("pmEvento").valueAsNumber},diaBrasil());
     if(!confirm(a.t+" · "+tipo+"\nQuantidade: "+a.q+" → "+novo.q+"\nPreço médio: "+dinheiroWM(novo.p,a.m)+"\nHistórico após o ajuste: "+Patrimonio.saldo(novo,diaBrasil()).toFixed(6)+"\nAplicar?"))return;
-    localStorage.setItem("planner-antes-evento",JSON.stringify(ativos));
+    armazenamentoCervi.setItem("planner-antes-evento",JSON.stringify(ativos));
     const indice=ativos.indexOf(a);
     ativos[indice]=novo;
     try {salvarLocalmente()}catch(err){ativos[indice]=a;throw err}
@@ -4029,8 +4030,8 @@ function sincronizarDia(){
   if(location.protocol==="file:"||document.hidden||!ativos.length||btnAtualizarDividendos.disabled)return;
   const chave="planner-proventos-dia";
   const assinatura=diaBrasil()+"|"+ativos.map(a=>a.t+":"+a.m).sort().join(",");
-  if(localStorage.getItem(chave)===assinatura)return;
-  localStorage.setItem(chave,assinatura);
+  if(armazenamentoCervi.getItem(chave)===assinatura)return;
+  armazenamentoCervi.setItem(chave,assinatura);
   atualizarDividendosAutomaticos();
 }
 window.setTimeout(sincronizarDia,3000);
@@ -4069,9 +4070,9 @@ function desenharReferencia(){
   campoWM("refTriAnos").textContent="Anos trimestrais cadastrados: "+([...h.relatorio.keys()].sort().join(", ")||"nenhum");
 }
 function gravarHistorico(h){
-  if(!leituraSegura||localStorage.getItem(STORAGE_KEY)!==ultimaGravacao||(localStorage.getItem("planner-ref")||"")!==referencia)
+  if(!leituraSegura||armazenamentoCervi.getItem(STORAGE_KEY)!==ultimaGravacao||(armazenamentoCervi.getItem("planner-ref")||"")!==referencia)
     throw Error("Confira a carteira e recarregue a página.");
-  const valor=serializarHistorico(h);localStorage.setItem("planner-ref",valor);referencia=valor;
+  const valor=serializarHistorico(h);armazenamentoCervi.setItem("planner-ref",valor);referencia=valor;
   desenharReferencia();fontePeriodoPainel="";apresentarProventosPainel();
 }
 campoWM("refAno").onchange=desenharReferencia;

@@ -4,11 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#134e3a">
-  <title>Cervi Capital · Planejamento Financeiro e Patrimonial · v1.9.43</title>
+  <title>Cervi Capital · Planejamento Financeiro e Patrimonial · v1.9.44</title>
   <link rel="stylesheet" href="style.css?v=1.9.36">
 <link rel="stylesheet" href="ir.css?v=1.9.36">
+  <link rel="stylesheet" href="cloud.css?v=1.9.44">
+  <script>if(new URLSearchParams(location.search).get("nuvem")==="1")document.documentElement.classList.add("cervi-cloud-pending");</script>
 </head>
 <body>
+  <section id="cerviCloudGate" hidden aria-label="Acesso seguro Cervi Capital">
+    <div class="cervi-cloud-card">
+      <div class="cervi-cloud-brand">CERVI <span>CAPITAL</span></div>
+      <p>Planejamento Financeiro e Patrimonial</p>
+      <h1 id="cloudTitle">Acesse sua carteira</h1>
+      <form id="cloudLogin">
+        <label for="cloudEmail">E-mail</label><input id="cloudEmail" type="email" autocomplete="username" required>
+        <label for="cloudPassword">Senha</label><input id="cloudPassword" type="password" autocomplete="current-password" required minlength="8">
+        <button type="submit">Entrar</button>
+        <button type="button" id="cloudRecover" class="cloud-secondary">Esqueci minha senha</button>
+      </form>
+      <form id="cloudSetPassword" hidden>
+        <label for="cloudNewPassword">Crie uma senha (mínimo 12 caracteres)</label><input id="cloudNewPassword" type="password" autocomplete="new-password" required minlength="12">
+        <button type="submit">Salvar senha e entrar</button>
+      </form>
+      <div id="cloudMigration" hidden>
+        <p id="cloudMigrationInfo"></p>
+        <button id="cloudMigrate" type="button">Copiar carteira deste navegador</button>
+        <label for="cloudBackupFile">Ou importar um backup da carteira</label><input id="cloudBackupFile" type="file" accept=".json,application/json">
+        <button id="cloudEmpty" type="button" class="cloud-secondary">Iniciar carteira vazia</button>
+      </div>
+      <p id="cloudMessage" role="status" aria-live="polite"></p>
+      <a href="./">Voltar à carteira local (sem alterar dados)</a>
+    </div>
+  </section>
   <div class="layout">
     <aside class="sidebar">
       <div class="planner-logo" aria-label="Cervi Capital — Planejamento Financeiro e Patrimonial" style="margin-left:0;width:min(100%,214px)">
@@ -28,11 +55,12 @@
 
       <div class="sidebar-footer">
         <small>Cervi Capital</small>
-        <span>Versão 1.9.43 · Patrimônio e proventos</span>
+        <span>Versão 1.9.44 · Patrimônio e proventos</span>
       </div>
     </aside>
 
     <main class="main">
+      <div id="cloudStatus" hidden role="status" aria-live="polite"></div>
       <header class="top">
         <div>
           <h1 id="tituloPagina">Dashboard</h1>
@@ -40,6 +68,9 @@
         </div>
 
         <div class="top-actions">
+          <a id="cloudAccess" class="secondary compact-button" href="?nuvem=1">Acesso na nuvem</a>
+          <button id="cloudSaveNow" type="button" class="secondary compact-button" hidden>Salvar na nuvem</button>
+          <button id="cloudLogout" type="button" class="secondary compact-button" hidden>Sair</button>
           <button type="button" class="secondary compact-button" id="btnTema" aria-pressed="false">
             <span id="iconeTema" aria-hidden="true">☾</span>
             <span id="textoTema">Modo escuro</span>
@@ -979,7 +1010,7 @@
   <script src="relatorio.js?v=1.9.40"></script>
   <script src="bastter-ir.js?v=1.9.36"></script>
   <script src="referencia.js?v=1.9.36"></script>
-  <script src="app.js?v=1.9.43"></script>
+  <script src="cloud.js?v=1.9.44"></script>
 </body>
 </html>
 
