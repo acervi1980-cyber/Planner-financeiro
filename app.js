@@ -3607,7 +3607,7 @@ const campoWM=id=>document.getElementById(id);
 const dinheiroWM=(v,m="BRL")=>v==null?"—":formatarMoeda(v,m);
 const paletaWM=["#27aa82","#e5b54a","#6097d2","#a18cd5","#de8061","#65c3c8","#98ae66"];
 let cambioWM=null, falhaFX=false, mesWM="", pedindoFX;
-try{cambioWM=JSON.parse(armazenamentoCervi.getItem("planner-usdbrl-v1"))}catch{}
+cambioWM=lerCambioSalvoFX();
 const META_CLASSE_KEY="planner-metas-classe-v1";
 const classesComOutros=[...CLASSES_PAINEL,["Outros","classe:Outros"]];
 function normalizarMetasClasse(salvas){
@@ -3844,7 +3844,7 @@ function apresentarTotal(){
     antigo?"Câmbio com mais de sete dias.":"",
     falhaFX?(fx?"Câmbio salvo. Falha ao atualizar.":"Câmbio indisponível."):"",
     fx&&tipoFX(cambioWM)==="referencia"?"Dólar comercial indisponível: usando referência diária, que pode diferir do fechamento.":"",
-    fx&&prioridadeFX(cambioWM)===1?"Fonte brasileira sem cotação válida para a data; usando Yahoo Finance como alternativa.":"",
+    fx&&prioridadeFX(cambioWM)===1?"Fonte brasileira sem cotação válida para a última sessão; usando Yahoo Finance como alternativa.":"",
     r.sem.length?"Sem preço: "+r.sem.join(", "):"",
     r.antigas.length?"Último preço salvo: "+r.antigas.join(", "):"",
     r.semPM.length?"Preço médio pendente: "+r.semPM.join(", "):""
@@ -3860,10 +3860,40 @@ function tipoFX(d){
 function prioridadeFX(d){
   return /^AwesomeAPI/.test(d?.fonte||"")?2:tipoFX(d)==="mercado"?1:0;
 }
+function ultimaSessaoFX(hoje){
+  const d=new Date(hoje+"T12:00:00Z");
+  // Fins de semana, feriados fixos e vésperas sem pregão regular da B3.
+  const semPregao=new Set(["01-01","04-21","05-01","09-07","10-12","11-02","11-15","11-20","12-24","12-25","12-31"]);
+  while(d.getUTCDay()===0||d.getUTCDay()===6||semPregao.has(d.toISOString().slice(5,10)))d.setUTCDate(d.getUTCDate()-1);
+  return d.toISOString().slice(0,10);
+}
+function dataComparavelFX(data,sessao){return data>=sessao?sessao:data;}
 function compararFX(a,b){
-  return b.data.localeCompare(a.data)||
+  const sessao=ultimaSessaoFX(diaBrasil());
+  return dataComparavelFX(b.data,sessao).localeCompare(dataComparavelFX(a.data,sessao))||
     prioridadeFX(b)-prioridadeFX(a)||
-    (Number(b.timestamp)||0)-(Number(a.timestamp)||0);
+    (Number(b.timestamp)||0)-(Number(a.timestamp)||0)||b.data.localeCompare(a.data);
+}
+function lerCambioSalvoFX(){
+  const candidatos=[];
+  const ler=(storage,key)=>{
+    try{
+      const d=JSON.parse(storage.getItem(key)||"null");
+      if(d&&Number.isFinite(d.valor)&&d.valor>0&&validarData(d.data)&&d.data<=diaBrasil()&&
+        typeof d.fonte==="string"&&(!d.timestamp||Number.isFinite(Number(d.timestamp))))candidatos.push(d);
+    }catch{}
+  };
+  ler(armazenamentoCervi,"planner-usdbrl-v1");
+  // Apenas a cotação pública é compartilhada entre acesso local e nuvem, não a carteira.
+  try{ler(window.localStorage,"cervi-fx-public-v1");ler(window.localStorage,"planner-usdbrl-v1");}catch{}
+  return candidatos.sort(compararFX)[0]||null;
+}
+function salvarCambioFX(d){
+  if(!d)return;
+  cambioWM={valor:d.valor,data:d.data,fonte:d.fonte,tipoCotacao:tipoFX(d),timestamp:d.timestamp||null};
+  const json=JSON.stringify(cambioWM);
+  armazenamentoCervi.setItem("planner-usdbrl-v1",json);
+  try{window.localStorage.setItem("cervi-fx-public-v1",json)}catch{}
 }
 async function mercadoWM(tipo,symbol=""){
   // A fonte diária pode ficar defasada durante o pregão. Consultar primeiro
@@ -3910,10 +3940,9 @@ function atualizarFX(){
   if(pedindoFX)return pedindoFX;
   campoWM("fxBotao").disabled=true;
   pedindoFX=mercadoWM("fx").then(d=>{
-    if(cambioWM?.data && compararFX(cambioWM,d)<0){falhaFX=true;return}
-    cambioWM={valor:d.valor,data:d.data,fonte:d.fonte,tipoCotacao:tipoFX(d),timestamp:d.timestamp||null};falhaFX=false;
-    armazenamentoCervi.setItem("planner-usdbrl-v1",JSON.stringify(cambioWM));
-  }).catch(()=>{falhaFX=true}).finally(()=>{
+    const melhor=[d,cambioWM,lerCambioSalvoFX()].filter(Boolean).sort(compararFX)[0];
+    salvarCambioFX(melhor);falhaFX=melhor.data<ultimaSessaoFX(diaBrasil());
+  }).catch(()=>{falhaFX=true;const melhor=[cambioWM,lerCambioSalvoFX()].filter(Boolean).sort(compararFX)[0];if(melhor)salvarCambioFX(melhor)}).finally(()=>{
     pedindoFX=null;campoWM("fxBotao").disabled=false;if(!campoWM("viewReservas").hidden)renderizarReservas();apresentarTotal();atualizarRendaPassiva();
   });
   return pedindoFX;

@@ -15,6 +15,14 @@ function cotacaoFX(valor,timestamp,fonte){
      ts*1000>Date.now()+60000||Date.now()-ts*1000>7*86400000)throw Error("Câmbio inválido ou antigo");
   return {valor,timestamp:ts,data:dia(ts,"America/Sao_Paulo"),moeda:"BRL",fonte,tipoCotacao:"mercado"};
 }
+function ultimaSessaoFX(hoje){
+  const d=new Date(hoje+"T12:00:00Z");
+  // Fins de semana, feriados fixos e vésperas sem pregão regular da B3.
+  const semPregao=new Set(["01-01","04-21","05-01","09-07","10-12","11-02","11-15","11-20","12-24","12-25","12-31"]);
+  while(d.getUTCDay()===0||d.getUTCDay()===6||semPregao.has(d.toISOString().slice(5,10)))d.setUTCDate(d.getUTCDate()-1);
+  return d.toISOString().slice(0,10);
+}
+function dataComparavelFX(data,sessao){return data>=sessao?sessao:data;}
 async function cambioComercial(){
   const awesome=async()=>{
     const {USDBRL:m}=await consultar("https://economia.awesomeapi.com.br/json/last/USD-BRL");
@@ -28,15 +36,12 @@ async function cambioComercial(){
     return cotacaoFX(m.regularMarketPrice,m.regularMarketTime,"Yahoo Finance · mercado");
   };
   const resultados=await Promise.allSettled([awesome(),yahoo("query1"),yahoo("query2")]);
-  // Mesmo dia: a cotação comercial brasileira é a principal, mesmo se
-  // outra fonte publicou uma atualização intradiária em horário posterior.
+  const hoje=dia(Date.now()/1000,"America/Sao_Paulo"),sessao=ultimaSessaoFX(hoje);
   const prioridade=c=>c.fonte.startsWith("AwesomeAPI")?1:0;
   const precos=resultados.filter(r=>r.status==="fulfilled").map(r=>r.value)
-    .sort((a,b)=>b.data.localeCompare(a.data)||prioridade(b)-prioridade(a)||b.timestamp-a.timestamp);
-  const hoje=dia(Date.now()/1000,"America/Sao_Paulo");
-  // Um preço comercial do dia prevalece. Se as fontes comerciais estiverem
-  // defasadas, compare também a data da referência antes de responder.
-  if(precos[0]?.data===hoje)return resposta(200,precos[0]);
+    .sort((a,b)=>dataComparavelFX(b.data,sessao).localeCompare(dataComparavelFX(a.data,sessao))||prioridade(b)-prioridade(a)||b.timestamp-a.timestamp);
+  // Não perder o fechamento brasileiro em fins de semana ou véspera de feriado.
+  if(precos[0]?.data>=sessao)return resposta(200,precos[0]);
   try{
     const r=await consultar("https://api.frankfurter.dev/v2/rate/USD/BRL");
     if(r.base==="USD"&&r.quote==="BRL"&&Number.isFinite(r.rate)&&r.rate>0&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&
