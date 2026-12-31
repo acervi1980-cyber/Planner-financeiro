@@ -28,7 +28,11 @@ async function cambioComercial(){
     return cotacaoFX(m.regularMarketPrice,m.regularMarketTime,"Yahoo Finance · mercado");
   };
   const resultados=await Promise.allSettled([awesome(),yahoo("query1"),yahoo("query2")]);
-  const precos=resultados.filter(r=>r.status==="fulfilled").map(r=>r.value).sort((a,b)=>b.timestamp-a.timestamp);
+  // Mesmo dia: a cotação comercial brasileira é a principal, mesmo se
+  // outra fonte publicou uma atualização intradiária em horário posterior.
+  const prioridade=c=>c.fonte.startsWith("AwesomeAPI")?1:0;
+  const precos=resultados.filter(r=>r.status==="fulfilled").map(r=>r.value)
+    .sort((a,b)=>b.data.localeCompare(a.data)||prioridade(b)-prioridade(a)||b.timestamp-a.timestamp);
   const hoje=dia(Date.now()/1000,"America/Sao_Paulo");
   // Um preço comercial do dia prevalece. Se as fontes comerciais estiverem
   // defasadas, compare também a data da referência antes de responder.

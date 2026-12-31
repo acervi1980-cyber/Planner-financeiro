@@ -3838,12 +3838,13 @@ function apresentarTotal(){
   campoWM("valorUS").textContent=dinheiroWM(divisao.usd,"USD");
   campoWM("valorConvertido").textContent=divisao.pendente?"Subtotal USD · BTC aguarda câmbio":fx?dinheiroWM(divisao.usd*fx):"Aguardando câmbio";
   renderizarAlocacao(divisao);
-  campoWM("fxBotao").textContent=fx?"↻ US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" · "+formatarData(cambioWM.data)+" · "+cambioWM.fonte:"↻ Consultar dólar";
+  campoWM("fxBotao").textContent=fx?"↻ US$ 1 = R$ "+fx.toFixed(4).replace(".",",")+" · "+formatarData(cambioWM.data)+(cambioWM.timestamp?" "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"}).format(new Date(cambioWM.timestamp*1000)):"")+" · "+cambioWM.fonte:"↻ Consultar dólar";
   campoWM("alertaGlobal").textContent=[
     suspensos.length?"Saldo em revisão, fora do total: "+suspensos.map(a=>a.t).join(", "):"",
     antigo?"Câmbio com mais de sete dias.":"",
     falhaFX?(fx?"Câmbio salvo. Falha ao atualizar.":"Câmbio indisponível."):"",
     fx&&tipoFX(cambioWM)==="referencia"?"Dólar comercial indisponível: usando referência diária, que pode diferir do fechamento.":"",
+    fx&&prioridadeFX(cambioWM)===1?"Fonte brasileira sem cotação válida para a data; usando Yahoo Finance como alternativa.":"",
     r.sem.length?"Sem preço: "+r.sem.join(", "):"",
     r.antigas.length?"Último preço salvo: "+r.antigas.join(", "):"",
     r.semPM.length?"Preço médio pendente: "+r.semPM.join(", "):""
@@ -3855,10 +3856,13 @@ function apresentarTotal(){
 function tipoFX(d){
   return d?.tipoCotacao==="mercado"||/Yahoo Finance|AwesomeAPI/.test(d?.fonte||"")?"mercado":"referencia";
 }
-// Para a mesma data, nunca substituir cotação comercial por referência diária.
+// Na mesma data, preferir o dólar comercial brasileiro; Yahoo e referência são alternativas.
+function prioridadeFX(d){
+  return /^AwesomeAPI/.test(d?.fonte||"")?2:tipoFX(d)==="mercado"?1:0;
+}
 function compararFX(a,b){
   return b.data.localeCompare(a.data)||
-    Number(tipoFX(b)==="mercado")-Number(tipoFX(a)==="mercado")||
+    prioridadeFX(b)-prioridadeFX(a)||
     (Number(b.timestamp)||0)-(Number(a.timestamp)||0);
 }
 async function mercadoWM(tipo,symbol=""){

@@ -2,7 +2,7 @@
   'use strict';
   const cloudMode = new URLSearchParams(location.search).get('nuvem') === '1';
   const loadApp = () => new Promise((resolve,reject) => {
-    const script=document.createElement('script'); script.src='app.js?v=1.9.46'; script.onload=resolve; script.onerror=reject; document.body.append(script);
+    const script=document.createElement('script'); script.src='app.js?v=1.9.47'; script.onload=resolve; script.onerror=reject; document.body.append(script);
   });
   if (!cloudMode) { loadApp().catch(()=>alert('Não foi possível abrir o aplicativo. Recarregue a página.')); return; }
   const base='https://pxkqyxdtgdnizeefxsft.supabase.co';
